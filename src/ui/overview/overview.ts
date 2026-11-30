@@ -30,6 +30,8 @@ const resultsElement = byId('results')
 const emptyElement = byId('empty')
 const search = byId<HTMLInputElement>('search')
 const resetOrder = byId<HTMLButtonElement>('reset-order')
+const oneColumn = byId<HTMLButtonElement>('one-column')
+const reverse = byId<HTMLButtonElement>('reverse')
 /** Read here; only the background writes it. */
 const savedOrder = new SessionValue<Arrangement>(arrangementKey)
 
@@ -39,6 +41,8 @@ let groups = new Map<number, GroupInfo>()
 let results: TabInfo[] = []
 let selected = 0
 let ownTabId: number | undefined
+/** Cards shown from last to first; what's saved is always first to last. */
+let reversed = false
 const ownUrl = chrome.runtime.getURL('ui/overview/overview.html')
 
 /** Reads the tabs again and redraws. */
@@ -78,7 +82,7 @@ async function refresh(): Promise<void> {
           el(
             'div',
             { class: 'cards items' },
-            ...window.items.map(renderItem),
+            ...ordered(window.items).map(renderItem),
             newTabCard(window.windowId),
           ),
         ),
@@ -86,6 +90,11 @@ async function refresh(): Promise<void> {
     ),
   )
   showSearch()
+}
+
+/** Cards or groups in the order shown. */
+function ordered<T>(items: readonly T[]): readonly T[] {
+  return reversed ? items.toReversed() : items
 }
 
 /** Runs something that replaces or moves elements, keeping focus where it was. */
@@ -160,7 +169,11 @@ function renderItem(item: OverviewItem): HTMLElement {
       group?.title || 'Tab group',
       el('span', { class: 'muted' }, plural(item.tabs.length, 'tab')),
     ),
-    el('div', { class: 'cards' }, ...item.tabs.map((tab) => movableCard(tab))),
+    el(
+      'div',
+      { class: 'cards' },
+      ...ordered(item.tabs).map((tab) => movableCard(tab)),
+    ),
   )
 }
 
@@ -440,7 +453,9 @@ function cardInColumn(card: HTMLElement, step: -1 | 1): HTMLElement | null {
 async function saveOrder(moved: HTMLElement): Promise<void> {
   const container = moved.parentElement
   if (!container) return
-  const siblings = [...container.children].filter(isMovable) as HTMLElement[]
+  const siblings = ordered(
+    [...container.children].filter(isMovable) as HTMLElement[],
+  )
   if (container.classList.contains('items'))
     await send('arrange-items', {
       keys: siblings.map((e) => e.dataset.key ?? ''),
@@ -585,6 +600,32 @@ function columnWalk(): HTMLElement[] {
   }
   return walk
 }
+
+/**
+ * A button that turns a way of showing the cards on or off. The choice is
+ * kept in this page's localStorage: it only changes how this page looks,
+ * and it's read at once, before the first draw.
+ */
+function setUpToggle(
+  button: HTMLButtonElement,
+  apply: (on: boolean) => void,
+): void {
+  const key = `overview-${button.id}`
+  const show = (on: boolean) => {
+    button.setAttribute('aria-pressed', String(on))
+    apply(on)
+  }
+  show(localStorage.getItem(key) === 'true')
+  button.addEventListener('click', () => {
+    const on = button.getAttribute('aria-pressed') !== 'true'
+    localStorage.setItem(key, String(on))
+    show(on)
+    void refresh()
+  })
+}
+
+setUpToggle(oneColumn, (on) => document.body.classList.toggle('one-column', on))
+setUpToggle(reverse, (on) => (reversed = on))
 
 resetOrder.addEventListener('click', async () => {
   await send('reset-arrangement', {})

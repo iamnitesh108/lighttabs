@@ -86,6 +86,20 @@
   gap: var(--space-2);
 }
 
+.one-column .cards {
+  grid-template-columns: 1fr;
+}
+
+/* The layout button shows the layout it switches to. */
+#one-column[aria-pressed='true'] .list-icon,
+#one-column[aria-pressed='false'] .grid-icon {
+  display: none;
+}
+
+#reverse[aria-pressed='true'] {
+  color: var(--accent);
+}
+
 .card {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -255,4 +269,14 @@ mark {
 .card-group::after {
   content: '·';
   margin: 0 var(--space-1);
+}
+
+/* As tall as the search box beside them, with room before it. */
+.topbar-actions .icon-button {
+  width: 32px;
+  height: 32px;
+}
+
+.topbar-actions .search {
+  margin-left: var(--space-2);
 }
