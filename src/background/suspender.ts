@@ -335,6 +335,30 @@ export class Suspender {
     return tab?.foreignPlaceholder === true && this.adopt(tab)
   }
 
+  /**
+   * After a restart the browser brings suspended tabs back unloaded, and an
+   * unloaded page of this extension shows the extension's icon: the faded
+   * site icon is drawn by the page itself, and the browser doesn't keep it.
+   * Loading each page for a moment draws it again, then it's discarded.
+   * The tab in front loads anyway, and another install's tabs get a new
+   * page when they're moved over.
+   */
+  async redrawIcons(): Promise<void> {
+    const tabs = await this.deps.browser.queryTabs()
+    await runLimited(
+      tabs.filter((t) => t.placeholder && !t.foreignPlaceholder && !t.active),
+      showPlaceholdersAtOnce,
+      (tab) => this.redrawIcon(tab),
+    )
+  }
+
+  private async redrawIcon(tab: TabInfo): Promise<void> {
+    const { browser } = this.deps
+    const iconShown = browser.waitForIcon(tab.id, iconWaitMs)
+    await browser.reload(tab.id)
+    if (await iconShown) await browser.discard(tab.id)
+  }
+
   private adopt(tab: TabInfo): Promise<boolean> {
     return this.showPlaceholder(tab, {
       url: tab.url,

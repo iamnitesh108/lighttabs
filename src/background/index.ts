@@ -191,6 +191,7 @@ chrome.runtime.onStartup.addListener(async () => {
   await activity.reset(await browser.queryTabs())
   await ensureTimer()
   await badge.update()
+  await suspender.redrawIcons()
   await suspender.adoptForeignPlaceholders()
 })
 

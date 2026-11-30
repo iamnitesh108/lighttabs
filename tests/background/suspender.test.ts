@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ActivityTracker } from '../../src/background/activity-tracker.ts'
 import { Pages } from '../../src/background/pages.ts'
 import type { TabJob } from '../../src/background/suspender.ts'
@@ -453,5 +453,30 @@ describe('a tab arriving on another install’s page', () => {
     const tab = browser.addTab({ active: true })
     expect(await suspender.adoptIfForeign(tab.id)).toBe(false)
     expect(await suspender.adoptIfForeign(9999)).toBe(false) // closed
+  })
+})
+
+describe('suspended tabs after a restart', () => {
+  it('load for a moment to show the faded icon, then are discarded again', async () => {
+    const { browser, suspender } = setup({ clickToLoad: true })
+    browser.addTab({ active: true })
+    const restored = browser.addTab({ placeholder: true, discarded: true })
+    const open = browser.addTab()
+    const reload = vi.spyOn(browser, 'reload')
+
+    await suspender.redrawIcons()
+    expect(reload.mock.calls).toEqual([[restored.id]])
+    expect(browser.byUrl(restored.url).discarded).toBe(true)
+    expect(browser.byUrl(open.url).discarded).toBe(false)
+  })
+
+  it('leave the tab in front and other installs’ tabs alone', async () => {
+    const { browser, suspender } = setup({ clickToLoad: true })
+    browser.addTab({ placeholder: true, active: true })
+    browser.addTab({ placeholder: true, foreignPlaceholder: true })
+    const reload = vi.spyOn(browser, 'reload')
+
+    await suspender.redrawIcons()
+    expect(reload).not.toHaveBeenCalled()
   })
 })
