@@ -1,7 +1,6 @@
 import { runLimited } from '../core/limit.ts'
 import { loadLimit, nearestFirst } from '../core/load-order.ts'
 import type { SuspendedPage } from '../core/placeholder.ts'
-import { hasVideoTime } from '../core/video-time.ts'
 import { excludingRule, siteOf } from '../core/sites.ts'
 import { suspendBlocker, timeUntilDue } from '../core/suspend-policy.ts'
 import type { TabInfo } from '../core/tab.ts'
@@ -12,7 +11,6 @@ import { UserError } from '../shared/messages.ts'
 import type { ActivityTracker } from './activity-tracker.ts'
 import type { Pages } from './pages.ts'
 import type { SettingsSource } from './ports.ts'
-import type { VideoTimes } from './video-times.ts'
 
 /**
  * A job over many tabs: how many tabs it covers (known right away, for the
@@ -28,7 +26,6 @@ type Dependencies = {
   now: () => number
   isOnline: () => boolean
   cpuCores: number
-  videos: VideoTimes
 }
 
 /**
@@ -330,10 +327,13 @@ export class Suspender {
    * tab in front keeps showing the page.
    */
   private async suspend(tab: TabInfo, clickToLoad: boolean): Promise<boolean> {
-    const { browser, now, videos } = this.deps
+    const { browser, now } = this.deps
     if (!clickToLoad) return browser.discard(tab.id)
-    const url = await videos.addressWithTime(tab)
-    return this.showPlaceholder(tab, { url, title: tab.title, since: now() })
+    return this.showPlaceholder(tab, {
+      url: tab.url,
+      title: tab.title,
+      since: now(),
+    })
   }
 
   /**
@@ -424,8 +424,7 @@ export class Suspender {
   private async unsuspend(tab: TabInfo): Promise<void> {
     const { browser } = this.deps
     if (tab.placeholder) {
-      const back =
-        !tab.discarded && !tab.movedPlaceholder && !hasVideoTime(tab.url)
+      const back = !tab.discarded && !tab.movedPlaceholder
       if (back && (await browser.goBack(tab.id))) return
       await browser.navigate(tab.id, tab.url)
     } else if (tab.discarded) {

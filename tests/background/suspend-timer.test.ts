@@ -3,7 +3,6 @@ import { ActivityTracker } from '../../src/background/activity-tracker.ts'
 import { Pages } from '../../src/background/pages.ts'
 import { SuspendTimer } from '../../src/background/suspend-timer.ts'
 import { Suspender } from '../../src/background/suspender.ts'
-import { VideoTimes } from '../../src/background/video-times.ts'
 import type { Settings } from '../../src/core/settings.ts'
 import {
   Clock,
@@ -32,7 +31,6 @@ function setup(changes: Partial<Settings> = {}) {
     now: clock.now,
     isOnline: () => network.online,
     cpuCores: 4,
-    videos: new VideoTimes(browser, settings),
   })
   const alarm = new MemoryAlarm()
   const timer = new SuspendTimer(suspender, alarm, clock.now)

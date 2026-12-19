@@ -1,6 +1,5 @@
 import type { SuspendedPage } from '../../core/placeholder.ts'
 import { parsePlaceholder } from '../../core/placeholder.ts'
-import { hasVideoTime } from '../../core/video-time.ts'
 import { byId } from '../shared/dom.ts'
 import { faviconUrl } from '../shared/favicon.ts'
 
@@ -40,8 +39,7 @@ const backTimeoutMs = 1000
  * going back doesn't start.
  */
 function load({ url, moved }: SuspendedPage): void {
-  // A video's address holds where it was; the earlier page doesn't.
-  if (history.length < 2 || moved || hasVideoTime(url)) {
+  if (history.length < 2 || moved) {
     location.replace(url)
     return
   }

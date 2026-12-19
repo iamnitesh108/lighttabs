@@ -30,7 +30,6 @@ import { SuspendTimer } from './suspend-timer.ts'
 import type { Target } from './tab-actions.ts'
 import { tabActions } from './tab-actions.ts'
 import { TabSaver } from './tab-saver.ts'
-import { VideoTimes } from './video-times.ts'
 
 const timerAlarm = 'suspend-timer'
 const autoSaveAlarm = 'auto-save'
@@ -41,7 +40,6 @@ const settings = new SettingsStore()
 const sessions = new SessionStore()
 const activity = new ActivityTracker(new ActivityStore(), now)
 const pages = new Pages(browser, chrome.runtime.getURL(''))
-const videos = new VideoTimes(browser, settings)
 const suspender = new Suspender({
   browser,
   activity,
@@ -50,7 +48,6 @@ const suspender = new Suspender({
   now,
   isOnline: () => navigator.onLine,
   cpuCores: navigator.hardwareConcurrency,
-  videos,
 })
 const timer = new SuspendTimer(suspender, new ChromeAlarm(timerAlarm), now)
 const badge = new Badge(browser, settings, new ChromeBadge())
@@ -61,7 +58,6 @@ const saver = new TabSaver({
   pages,
   now,
   makeId: () => crypto.randomUUID(),
-  videos,
 })
 
 const overview = new OverviewToggle(

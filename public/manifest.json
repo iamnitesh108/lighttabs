@@ -32,12 +32,7 @@
     "alarms",
     "favicon",
     "contextMenus",
-    "tabGroups",
-    "scripting"
-  ],
-  "optional_host_permissions": [
-    "https://www.youtube.com/*",
-    "https://m.youtube.com/*"
+    "tabGroups"
   ],
   "commands": {
     "_execute_action": {
