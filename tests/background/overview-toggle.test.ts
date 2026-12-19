@@ -59,6 +59,31 @@ describe('OverviewToggle', () => {
     expect(front(2).id).toBe(two.id)
   })
 
+  it('switches the saved page to the overview in the same tab', async () => {
+    const { browser, pages, toggle, front, overviews } = setup()
+    const google = browser.addTab({ active: true })
+    await toggle.toggle({ tabId: google.id, windowId: 1 })
+    const ownTab = front()
+    await browser.navigate(ownTab.id, pages.savedPageUrl) // its button
+
+    await toggle.toggle({ tabId: ownTab.id, windowId: 1 })
+    expect(front().id).toBe(ownTab.id)
+    expect(overviews()).toHaveLength(1)
+
+    await toggle.toggle({ tabId: ownTab.id, windowId: 1 })
+    expect(front().id).toBe(google.id)
+  })
+
+  it('goes from the saved page to the overview already open in the window', async () => {
+    const { browser, pages, toggle, front, overviews } = setup()
+    const overview = browser.addTab({ url: pages.overviewUrl })
+    const saved = browser.addTab({ url: pages.savedPageUrl, active: true })
+
+    await toggle.toggle({ tabId: saved.id, windowId: 1 })
+    expect(front().id).toBe(overview.id)
+    expect(overviews()).toHaveLength(1)
+  })
+
   it('stays on the overview when the tab it came from has closed', async () => {
     const { browser, toggle, front } = setup()
     const google = browser.addTab({ active: true })

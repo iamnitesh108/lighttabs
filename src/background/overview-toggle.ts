@@ -27,7 +27,9 @@ export class OverviewToggle {
   async toggle(from: Target): Promise<void> {
     const tab = await this.browser.getTab(from.tabId)
     if (!tab?.url.startsWith(this.pages.overviewUrl)) {
-      await this.cameFrom.update((all) => ({ ...all, [from.windowId]: from }))
+      // The saved page is the overview tab's other view, not a tab to go back to.
+      if (!tab || !this.pages.isSavedPage(tab.url))
+        await this.cameFrom.update((all) => ({ ...all, [from.windowId]: from }))
       await this.pages.showOverview(from.windowId)
       return
     }

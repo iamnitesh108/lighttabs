@@ -627,6 +627,12 @@ function setUpToggle(
 setUpToggle(oneColumn, (on) => document.body.classList.toggle('one-column', on))
 setUpToggle(reverse, (on) => (reversed = on))
 
+// The saved page takes this page's place in the tab, and its button comes
+// back here. Replacing keeps the switches out of the tab's history.
+byId('show-saved').addEventListener('click', () =>
+  location.replace('../saved/saved.html'),
+)
+
 resetOrder.addEventListener('click', async () => {
   await send('reset-arrangement', {})
   await refresh()

@@ -58,7 +58,7 @@ export type Requests = {
   'arrange-items': { request: { keys: string[] }; reply: null }
   'reset-arrangement': { request: Record<string, never>; reply: null }
   'open-saved': { request: { windowId?: number }; reply: null }
-  'open-overview': { request: { windowId?: number }; reply: null }
+  'open-overview': { request: { windowId: number }; reply: null }
   'restore-session': {
     request: { sessionId: string; windowId: number; newWindow: boolean }
     reply: null

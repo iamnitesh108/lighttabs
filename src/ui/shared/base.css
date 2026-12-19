@@ -141,6 +141,37 @@ a {
   color: var(--text);
 }
 
+/* The overview and the saved page as two views: the one shown is the page's
+   title, the other a button beside it. Both keep their place on a switch. */
+.views {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+}
+
+.views .title,
+.view-button {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.view-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.view-button:hover {
+  color: var(--text);
+}
+
+/* Keeps its line when there's nothing to sum up, so the titles don't move. */
+.views + .muted {
+  min-height: 1lh;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

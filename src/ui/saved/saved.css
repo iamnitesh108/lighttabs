@@ -8,7 +8,7 @@
 
 .topbar-inner,
 .content {
-  max-width: 880px;
+  max-width: 1200px; /* as wide as the overview, so switching doesn't shift the page */
   margin: 0 auto;
   padding: var(--space-4) var(--space-6);
 }

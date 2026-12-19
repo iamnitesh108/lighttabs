@@ -33,9 +33,24 @@ export class Pages {
     return this.show(this.savedPageUrl, windowId)
   }
 
-  /** Every window gets its own overview, each showing the tabs of all windows. */
-  showOverview(windowId?: number): Promise<void> {
-    return this.show(this.overviewUrl, windowId, windowId)
+  isSavedPage(url: string): boolean {
+    return url.startsWith(this.savedPageUrl)
+  }
+
+  /**
+   * Every window gets its own overview, each showing the tabs of all windows.
+   * The overview and the saved page are two views of one tab: with the saved
+   * page in front, that tab switches to the overview.
+   */
+  async showOverview(windowId: number): Promise<void> {
+    const tabs = await this.browser.queryTabs({ windowId })
+    const front = tabs.find((t) => t.active)
+    const hasOverview = tabs.some((t) => t.url.startsWith(this.overviewUrl))
+    if (front && this.isSavedPage(front.url) && !hasOverview) {
+      await this.browser.navigate(front.id, this.overviewUrl)
+      return
+    }
+    await this.show(this.overviewUrl, windowId, windowId)
   }
 
   /**

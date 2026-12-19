@@ -279,6 +279,11 @@ search.addEventListener('input', () => {
   searchTimer = setTimeout(render, 120)
 })
 
+// The other view of this tab; see the same button in the overview.
+byId('show-overview').addEventListener('click', () =>
+  location.replace('../overview/overview.html'),
+)
+
 const importFile = byId<HTMLInputElement>('import-file')
 byId('import').addEventListener('click', () => importFile.click())
 importFile.addEventListener('change', async () => {
