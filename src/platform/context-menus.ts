@@ -12,16 +12,27 @@ export async function createMenus(menus: readonly Menu[]): Promise<void> {
   await chrome.contextMenus.removeAll()
   for (const menu of menus) {
     let separators = 0
+    const where: Pick<
+      chrome.contextMenus.CreateProperties,
+      'contexts' | 'documentUrlPatterns'
+    > = {
+      contexts: [menu.context],
+      documentUrlPatterns: menu.context === 'page' ? webPages : undefined,
+    }
     for (const entry of menu.entries) {
-      chrome.contextMenus.create({
-        id: entry
-          ? menuItemId(menu, entry.action)
-          : `${menu.context}/separator-${++separators}`,
-        type: entry ? 'normal' : 'separator',
-        title: entry?.title,
-        contexts: [menu.context],
-        documentUrlPatterns: menu.context === 'page' ? webPages : undefined,
-      })
+      if (entry) {
+        chrome.contextMenus.create({
+          ...where,
+          id: menuItemId(menu, entry.action),
+          title: entry.title,
+        })
+      } else {
+        chrome.contextMenus.create({
+          ...where,
+          id: `${menu.context}/separator-${++separators}`,
+          type: 'separator',
+        })
+      }
     }
   }
 }

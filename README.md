@@ -104,7 +104,7 @@ Nothing leaves your browser. There are no analytics and no network requests. Set
 
 ## Development
 
-Needs Node 24 (see `.nvmrc`).
+Needs Node 26 (see `.nvmrc`).
 
 | Command           | What it does                                                            |
 | ----------------- | ----------------------------------------------------------------------- |
