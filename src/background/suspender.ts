@@ -45,6 +45,9 @@ const showPlaceholdersAtOnce = 4
  */
 const headStartMs = 2000
 
+/** Coming back online doesn't wake the service worker, so it looks again. */
+const offlineRecheckMs = 5 * 60_000
+
 /** How long to wait for a suspended-tab page's icon before moving on. */
 const iconWaitMs = 2000
 
@@ -68,7 +71,7 @@ export class Suspender {
     this.deps = deps
   }
 
-  /** The timer: suspends every tab that has been in the background long enough. */
+  /** The timer fired: suspends every tab that has been in the background long enough. */
   async runTimer(): Promise<number> {
     const { browser, activity, now, isOnline } = this.deps
     const settings = await this.deps.settings.get()
@@ -91,6 +94,34 @@ export class Suspender {
         timeUntilDue(snapshot.lastActive(tab.id), time, settings) === 0,
     )
     return this.suspendAll(due, settings.clickToLoad)
+  }
+
+  /**
+   * When the timer next has something to do (it may be in the past), or null
+   * if nothing will be due. Tabs kept loaded by an exception don't count:
+   * the event that ends the exception asks for a new check.
+   */
+  async nextCheckAt(): Promise<number | null> {
+    const { browser, activity, now, isOnline } = this.deps
+    const settings = await this.deps.settings.get()
+    const tabs = await browser.queryTabs()
+    if (tabs.some(needsSettling)) return now()
+    if (settings.suspendAfterMinutes === 0) return null
+
+    const snapshot = await activity.snapshot(tabs)
+    const time = now()
+    const online = isOnline()
+    let next = Infinity
+    for (const tab of tabs) {
+      const paused = snapshot.isPaused(tab.id)
+      const blocker = suspendBlocker(tab, { paused, online }, settings, 'auto')
+      const due =
+        time + timeUntilDue(snapshot.lastActive(tab.id), time, settings)
+      if (blocker === null) next = Math.min(next, due)
+      else if (blocker === 'offline')
+        next = Math.min(next, Math.max(due, time + offlineRecheckMs))
+    }
+    return next === Infinity ? null : next
   }
 
   /**

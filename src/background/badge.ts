@@ -15,6 +15,8 @@ export class Badge {
   private readonly browser: Browser
   private readonly settings: SettingsSource
   private readonly display: BadgeDisplay
+  /** What the icon shows, to leave it alone when nothing changed. */
+  private shown = ''
   private timer: ReturnType<typeof setTimeout> | undefined
 
   constructor(
@@ -36,9 +38,11 @@ export class Badge {
   async update(): Promise<void> {
     const settings = await this.settings.get()
     const count = (await this.browser.queryTabs()).filter(isSuspended).length
-    await this.display.show(
-      settings.showBadge ? badgeText(count) : '',
-      `LightTabs: ${plural(count, 'suspended tab')}`,
-    )
+    const text = settings.showBadge ? badgeText(count) : ''
+    const tooltip = `LightTabs: ${plural(count, 'suspended tab')}`
+    const next = `${text}|${tooltip}`
+    if (next === this.shown) return
+    this.shown = next
+    await this.display.show(text, tooltip)
   }
 }

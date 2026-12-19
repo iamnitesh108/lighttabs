@@ -9,6 +9,7 @@ import { arrangementKey } from '../core/overview.ts'
 import { countTabs } from '../core/sessions.ts'
 import { isSuspended } from '../core/tab.ts'
 import { ActivityStore } from '../platform/activity-store.ts'
+import { ChromeAlarm } from '../platform/chrome-alarm.ts'
 import { ChromeBrowser } from '../platform/browser.ts'
 import { ChromeBadge } from '../platform/chrome-badge.ts'
 import { createMenus } from '../platform/context-menus.ts'
@@ -25,6 +26,7 @@ import { Pages } from './pages.ts'
 import type { Handlers } from './router.ts'
 import { route } from './router.ts'
 import { Suspender } from './suspender.ts'
+import { SuspendTimer } from './suspend-timer.ts'
 import type { Target } from './tab-actions.ts'
 import { tabActions } from './tab-actions.ts'
 import { TabSaver } from './tab-saver.ts'
@@ -50,6 +52,7 @@ const suspender = new Suspender({
   cpuCores: navigator.hardwareConcurrency,
   videos,
 })
+const timer = new SuspendTimer(suspender, new ChromeAlarm(timerAlarm), now)
 const badge = new Badge(browser, settings, new ChromeBadge())
 const saver = new TabSaver({
   browser,
@@ -108,9 +111,11 @@ const handlers: Handlers = {
   'toggle-site': async ({ tabId }) => ({
     excluded: await suspender.toggleSite(tabId),
   }),
-  'toggle-pause': async ({ tabId }) => ({
-    paused: await activity.togglePause(tabId),
-  }),
+  'toggle-pause': async ({ tabId }) => {
+    const paused = await activity.togglePause(tabId)
+    if (!paused) await timer.checkSoon()
+    return { paused }
+  },
   'save-tab': async ({ tabId }) => ({ saved: await saver.saveTab(tabId) }),
   'save-window': async ({ windowId }) => ({
     saved: await saver.saveWindow(windowId),
@@ -180,7 +185,7 @@ chrome.runtime.onMessage.addListener(
 
 chrome.runtime.onInstalled.addListener(async () => {
   await activity.reset(await browser.queryTabs())
-  await ensureTimer()
+  await timer.plan()
   await badge.update()
   await createMenus(menus)
   // A copy loaded from another folder is a new install with a new id.
@@ -189,26 +194,44 @@ chrome.runtime.onInstalled.addListener(async () => {
 
 chrome.runtime.onStartup.addListener(async () => {
   await activity.reset(await browser.queryTabs())
-  await ensureTimer()
+  await timer.plan()
   await badge.update()
   await suspender.redrawIcons()
   await suspender.adoptForeignPlaceholders()
 })
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === timerAlarm) void suspender.runTimer()
+  if (alarm.name === timerAlarm) void timer.run()
   if (alarm.name === autoSaveAlarm) void saver.saveUnusedTabs()
 })
 
 // The badge only changes when tabs are suspended, loaded, opened or closed.
-chrome.tabs.onCreated.addListener(() => badge.scheduleUpdate())
+chrome.tabs.onCreated.addListener(async (tab) => {
+  // Reopening a closed window brings its tabs back unloaded.
+  if (tab.discarded) badge.scheduleUpdate()
+  if (tab.id === undefined) return
+  await activity.tabCreated(tab.id)
+  await timer.tabLeft()
+})
 chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
   void suspender.tabOpened(tabId)
   const left = await activity.tabActivated(tabId, windowId)
   if (left !== undefined) await suspender.settle(left)
+  await timer.tabLeft()
 })
-chrome.tabs.onUpdated.addListener((tabId, change) => {
-  if (change.status === 'complete') void activity.tabNavigated(tabId)
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (change.status === 'complete') {
+    void activity.tabNavigated(tabId)
+    // In case a suspended-tab page isn't discarded once its icon shows.
+    if (!tab.active && pages.isOwnPage(tab.url ?? '')) void timer.checkSoon()
+  }
+  // The tab may have been due already, kept loaded only by this.
+  if (
+    change.audible === false ||
+    change.pinned === false ||
+    change.autoDiscardable === true
+  )
+    void timer.checkSoon()
   if (change.favIconUrl) void suspender.settle(tabId)
   if (change.url || change.discarded !== undefined) badge.scheduleUpdate()
   if (change.url) void suspender.adoptIfForeign(tabId)
@@ -222,7 +245,10 @@ chrome.tabs.onReplaced.addListener((added, removed) => {
   void overviewOrder.tabReplaced(added, removed)
   badge.scheduleUpdate()
 })
-settings.onChange(() => badge.scheduleUpdate())
+settings.onChange(() => {
+  badge.scheduleUpdate()
+  void timer.checkSoon()
+})
 
 chrome.commands.onCommand.addListener((command, tab) => runAction(command, tab))
 chrome.contextMenus.onClicked.addListener((info, tab) =>
@@ -250,20 +276,16 @@ chrome.runtime.onUpdateAvailable.addListener(async () => {
 })
 
 /**
- * The suspend timer checks once a minute (the shortest period alarms
- * allow). Saving unused tabs counts in days, so once a day is enough, and
- * puts that day's tabs in one list. The browser keeps alarms across
- * restarts and runs a missed one soon after starting.
+ * Saving unused tabs counts in days, so once a day is enough, and puts that
+ * day's tabs in one list. The browser keeps alarms across restarts and runs
+ * a missed one soon after starting.
  */
-async function ensureTimer(): Promise<void> {
-  if (!(await chrome.alarms.get(timerAlarm))) {
-    await chrome.alarms.create(timerAlarm, { periodInMinutes: 1 })
-  }
+async function ensureAutoSave(): Promise<void> {
   if (!(await chrome.alarms.get(autoSaveAlarm))) {
     await chrome.alarms.create(autoSaveAlarm, { periodInMinutes: 24 * 60 })
   }
 }
 
 // The worker can start for any event (not only install or startup): make
-// sure the timer exists in every case.
-void ensureTimer()
+// sure the alarm exists in every case.
+void ensureAutoSave()

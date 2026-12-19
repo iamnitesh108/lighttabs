@@ -26,6 +26,15 @@ export interface BadgeDisplay {
   show(badge: string, tooltip: string): Promise<void>
 }
 
+/** A single wake-up call for the service worker, at a time in ms. */
+export interface Alarm {
+  /** When it will fire, or null if it isn't set. */
+  time(): Promise<number | null>
+  /** Sets it, replacing an earlier time. */
+  set(when: number): Promise<void>
+  clear(): Promise<void>
+}
+
 export interface ActivityRepository {
   read(): Promise<Activity>
   update(change: (activity: Activity) => void): Promise<void>

@@ -90,7 +90,7 @@ Then open `brave://extensions` (or `chrome://extensions`), turn on **Developer m
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `tabs`                          | To see each tab's address and title, and to suspend, open and close tabs.                                                             |
 | `storage`, `unlimitedStorage`   | To keep your settings and saved lists. Large lists shouldn't hit a size limit.                                                        |
-| `alarms`                        | To check once a minute which tabs have been idle long enough (and once a day for unused ones).                                        |
+| `alarms`                        | To wake up when a tab has been idle long enough (and once a day for unused ones).                                                     |
 | `favicon`                       | To show site icons in the saved lists without loading the sites.                                                                      |
 | `contextMenus`                  | For the right-click menu.                                                                                                             |
 | `tabGroups`                     | To save tab groups with their name and colour, and restore them.                                                                      |

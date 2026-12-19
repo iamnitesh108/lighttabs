@@ -37,6 +37,14 @@ export class ActivityTracker {
     return previous === tabId ? undefined : previous
   }
 
+  /** A tab opened in the background starts its idle time right away. */
+  tabCreated(tabId: number): Promise<void> {
+    const now = this.now()
+    return this.store.update((a) => {
+      a.lastActive[tabId] ??= now
+    })
+  }
+
   /** Loading a page again (or a new one) counts as using the tab. */
   tabNavigated(tabId: number): Promise<void> {
     const now = this.now()

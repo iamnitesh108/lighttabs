@@ -43,10 +43,13 @@ let selected = 0
 let ownTabId: number | undefined
 /** Cards shown from last to first; what's saved is always first to last. */
 let reversed = false
+/** Tabs changed while this page was hidden. */
+let stale = false
 const ownUrl = chrome.runtime.getURL('ui/overview/overview.html')
 
 /** Reads the tabs again and redraws. */
 async function refresh(): Promise<void> {
+  stale = false
   // Every window can have an overview; they don't list each other.
   tabs = (await browser.queryTabs()).filter(
     (t) => t.id !== ownTabId && !t.url.startsWith(ownUrl),
@@ -664,9 +667,10 @@ document.addEventListener('keydown', (event) => {
   if (typing && document.activeElement !== search) search.focus()
 })
 
-// Coming back to this tab: ready to type a new search.
+// Coming back to this tab: up to date, and ready to type a new search.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return
+  if (document.hidden) return
+  if (stale) void refresh()
   search.focus()
   search.select()
 })
@@ -676,6 +680,11 @@ document.addEventListener('visibilitychange', () => {
 let timer: ReturnType<typeof setTimeout> | undefined
 function scheduleRefresh(): void {
   clearTimeout(timer)
+  // Nobody sees a hidden page: it's redrawn once, when it's shown again.
+  if (document.hidden) {
+    stale = true
+    return
+  }
   // Redrawing would drop the card being dragged: wait until it's let go.
   timer = setTimeout(() => (dragged ? scheduleRefresh() : void refresh()), 150)
 }

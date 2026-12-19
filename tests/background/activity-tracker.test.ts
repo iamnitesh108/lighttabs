@@ -18,6 +18,15 @@ describe('ActivityTracker', () => {
     expect(store.value.frontTab[10]).toBe(2)
   })
 
+  it('starts the idle time of a new tab once', async () => {
+    const { clock, store, tracker } = setup()
+    const opened = clock.time
+    await tracker.tabCreated(1)
+    clock.advanceMinutes(5)
+    await tracker.tabCreated(1)
+    expect(store.value.lastActive[1]).toBe(opened)
+  })
+
   it('forgets closed tabs', async () => {
     const { store, tracker } = setup()
     await tracker.tabActivated(1, 10)

@@ -1,4 +1,5 @@
 import type {
+  Alarm,
   SettingsSource,
   SessionRepository,
   ActivityRepository,
@@ -296,6 +297,19 @@ export class Clock {
   now = () => this.time
   advanceMinutes(minutes: number): void {
     this.time += minutes * 60_000
+  }
+}
+
+export class MemoryAlarm implements Alarm {
+  when: number | null = null
+  async time(): Promise<number | null> {
+    return this.when
+  }
+  async set(when: number): Promise<void> {
+    this.when = when
+  }
+  async clear(): Promise<void> {
+    this.when = null
   }
 }
 
