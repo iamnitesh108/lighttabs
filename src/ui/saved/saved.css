@@ -56,6 +56,10 @@
   margin-bottom: var(--space-6);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  /* Lists out of view aren't laid out until you scroll near them. The height
+     is a guess for the scrollbar, replaced by the real one once shown. */
+  content-visibility: auto;
+  contain-intrinsic-height: auto 600px;
 }
 
 .list-header {
