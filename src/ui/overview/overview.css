@@ -102,7 +102,7 @@
 
 .card {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
   min-width: 0;
   border: 1px solid var(--border);
@@ -116,12 +116,8 @@
 }
 
 .card-open {
-  display: grid;
-  grid-template-columns: 24px 1fr;
-  align-items: center;
-  gap: var(--space-3);
   min-width: 0;
-  padding: var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-2);
   border: 0;
   border-radius: var(--radius);
   background: transparent;
@@ -132,12 +128,13 @@
 }
 
 .group-title:focus-visible,
+.suspend-toggle:focus-visible,
 .close:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 
-/* The whole card is outlined, its × inside: the card is what you moved to. */
+/* The whole card is outlined, its small buttons inside: the card is what you moved to. */
 .card:has(.card-open:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
@@ -151,6 +148,7 @@
   width: 28px;
   height: 28px;
   margin-right: var(--space-2);
+  padding: 0;
   border: 0;
   border-radius: var(--radius);
   background: transparent;
@@ -159,6 +157,22 @@
   cursor: pointer;
 }
 
+/* Bigger than the icon in it, to be easy to hit. */
+.suspend-toggle,
+.card-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+
+.suspend-toggle:hover,
 .close:hover {
   background: var(--border);
   color: var(--text);

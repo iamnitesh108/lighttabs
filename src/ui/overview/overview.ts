@@ -13,6 +13,7 @@ import type { GroupInfo } from '../../core/sessions.ts'
 import type { TabInfo } from '../../core/tab.ts'
 import { isSuspended } from '../../core/tab.ts'
 import { matchRanges, searchScore, searchWords } from '../../core/tab-search.ts'
+import { isSuspendableUrl } from '../../core/urls.ts'
 import { ChromeBrowser } from '../../platform/browser.ts'
 import { SessionValue } from '../../platform/session-value.ts'
 import { send } from '../../shared/messages.ts'
@@ -102,21 +103,40 @@ function ordered<T>(items: readonly T[]): readonly T[] {
 
 /** Runs something that replaces or moves elements, keeping focus where it was. */
 function keepingFocus(change: () => void): void {
-  const selector = focusedSelector()
+  const selectors = focusedSelectors()
   change()
-  if (selector) document.querySelector<HTMLElement>(selector)?.focus()
+  for (const selector of selectors) {
+    const found = document.querySelector<HTMLElement>(selector)
+    if (!found) continue
+    // A card's small buttons are hidden, so can't take focus, until the
+    // focus is on the card.
+    found.closest('.card')?.querySelector<HTMLElement>('.card-open')?.focus()
+    found.focus()
+    return
+  }
 }
 
-/** Finds the focused card, group title or new tab card again after a redraw. */
-function focusedSelector(): string | null {
+/**
+ * Finds the focused card, group title or new tab card again after a redraw,
+ * best match first. Suspending gives a tab a new id: its card is then found
+ * by its place and address.
+ */
+function focusedSelectors(): string[] {
   const focused = document.activeElement
   if (!(focused instanceof HTMLElement) || !windowsElement.contains(focused))
-    return null
+    return []
   const card = focused.closest<HTMLElement>('.card')
-  if (card) return `.card[data-tab="${card.dataset.tab}"] .${focused.className}`
+  if (card) {
+    const { tab, window: windowId, index, url = '' } = card.dataset
+    const place = `[data-window="${windowId}"][data-index="${index}"]`
+    return [
+      `.card[data-tab="${tab}"] .${focused.className}`,
+      `.card${place}[data-url="${CSS.escape(url)}"] .${focused.className}`,
+    ]
+  }
   const group = focused.closest<HTMLElement>('.group')
-  if (group) return `.group[data-key="${group.dataset.key}"] .group-title`
-  return `.new-tab[data-window="${focused.dataset.window}"]`
+  if (group) return [`.group[data-key="${group.dataset.key}"] .group-title`]
+  return [`.new-tab[data-window="${focused.dataset.window}"]`]
 }
 
 /** Shows everything grouped, or, while searching, the matches best first. */
@@ -212,7 +232,6 @@ function renderCard(
   const group = groups.get(tab.groupId)
   const details = [
     hostOf(tab.url),
-    isSuspended(tab) && 'Suspended',
     tab.audible && 'Playing',
     tab.pinned && 'Pinned',
   ].filter(Boolean)
@@ -221,7 +240,7 @@ function renderCard(
     isSuspended(tab) && 'suspended',
     isSelected && 'selected',
   ]
-  // Two buttons side by side: a button can't hold another one.
+  // Buttons side by side: a button can't hold another one.
   return el(
     'div',
     {
@@ -231,6 +250,7 @@ function renderCard(
       'data-index': tab.index,
       'data-url': tab.url,
     },
+    cardIcon(tab),
     el(
       'button',
       {
@@ -239,16 +259,6 @@ function renderCard(
         'aria-current': tab.active ? 'true' : undefined,
         title: tab.url,
       },
-      el('img', {
-        class: 'favicon',
-        src: faviconUrl(tab.url, 32),
-        alt: '',
-        draggable: 'false', // drag the card, not its icon
-        width: 24,
-        height: 24,
-        loading: 'lazy',
-        decoding: 'async',
-      }),
       el(
         'span',
         { class: 'card-text' },
@@ -282,6 +292,37 @@ function renderCard(
       },
       '×',
     ),
+  )
+}
+
+/**
+ * The site's icon is also the button that suspends the tab, or loads it if
+ * it's suspended. Browser pages can't be suspended: theirs is only an icon.
+ */
+function cardIcon(tab: TabInfo): HTMLElement {
+  const icon = el('img', {
+    class: 'favicon',
+    src: faviconUrl(tab.url, 32),
+    alt: '',
+    draggable: 'false', // drag the card, not its icon
+    width: 24,
+    height: 24,
+    loading: 'lazy',
+    decoding: 'async',
+  })
+  const suspended = isSuspended(tab)
+  if (!suspended && !isSuspendableUrl(tab.url))
+    return el('span', { class: 'card-icon' }, icon)
+  return el(
+    'button',
+    {
+      class: 'suspend-toggle',
+      type: 'button',
+      'aria-pressed': String(suspended),
+      'aria-label': `Suspend ${tab.title || tab.url}`,
+      title: suspended ? 'Suspended. Click to unsuspend' : 'Suspend tab',
+    },
+    icon,
   )
 }
 
@@ -351,18 +392,17 @@ async function openTab(
 }
 
 /**
- * Closes a tab, like its × in the tab bar. The card goes at once; the page
- * redraws when the browser reports the tab closed. If the tab got a new id
- * (it was suspended), the tab at the same place with the same address is
- * closed instead, and nothing if there's none: never a different tab.
+ * Asks the background to do something with a card's tab. If the tab got a
+ * new id (it was suspended), it's done to the tab at the same place with
+ * the same address, and to nothing if there's none: never a different tab.
  */
-async function closeTab(card: HTMLElement): Promise<void> {
+async function sendForCard(
+  type: 'close-tab' | 'suspend-tab' | 'unsuspend-tab',
+  card: HTMLElement,
+): Promise<void> {
   const { tab, window: windowId, index, url } = card.dataset
-  card.remove()
-  tabs = tabs.filter((t) => t.id !== Number(tab))
-  showSearch() // keeps the search results and their selection in step
   try {
-    await send('close-tab', { tabId: Number(tab) })
+    await send(type, { tabId: Number(tab) })
   } catch {
     await refresh()
     const moved = tabs.find(
@@ -371,7 +411,35 @@ async function closeTab(card: HTMLElement): Promise<void> {
         t.index === Number(index) &&
         t.url === url,
     )
-    if (moved) await send('close-tab', { tabId: moved.id })
+    if (moved) await send(type, { tabId: moved.id })
+  }
+}
+
+/**
+ * Closes a tab, like its × in the tab bar. The card goes at once; the page
+ * redraws when the browser reports the tab closed.
+ */
+async function closeTab(card: HTMLElement): Promise<void> {
+  card.remove()
+  tabs = tabs.filter((t) => t.id !== Number(card.dataset.tab))
+  showSearch() // keeps the search results and their selection in step
+  await sendForCard('close-tab', card)
+}
+
+/**
+ * Suspends a card's tab, or loads it if it's suspended. The button changes
+ * when the browser reports the tab changed, so it always tells the truth.
+ */
+async function toggleSuspended(
+  card: HTMLElement,
+  button: Element,
+): Promise<void> {
+  const suspended = button.getAttribute('aria-pressed') === 'true'
+  try {
+    await sendForCard(suspended ? 'unsuspend-tab' : 'suspend-tab', card)
+  } catch (error) {
+    // Shown until the next redraw.
+    byId('summary').textContent = (error as Error).message
   }
 }
 
@@ -384,8 +452,10 @@ document.addEventListener('click', (event) => {
   }
   const card = target.closest<HTMLElement>('.card')
   if (!card) return
-  if (target.closest('.close')) void closeTab(card)
-  else if (target.closest('.card-open'))
+  const toggle = target.closest('.suspend-toggle')
+  if (toggle) void toggleSuspended(card, toggle)
+  else if (target.closest('.close')) void closeTab(card)
+  else if (target.closest('.card-open, .card-icon'))
     void openTab(
       Number(card.dataset.tab),
       Number(card.dataset.window),
@@ -550,7 +620,7 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault() // the arrows would scroll the page
   const stops = [...windowsElement.querySelectorAll<HTMLElement>(focusStops)]
   const target = event.target as Element
-  // From a card's ×, move as if from the card.
+  // From a card's small buttons, move as if from the card.
   const from = windowsElement.contains(target)
     ? (target.closest('.card')?.querySelector<HTMLElement>('.card-open') ??
       target.closest<HTMLElement>(focusStops))
