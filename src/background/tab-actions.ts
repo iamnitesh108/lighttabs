@@ -18,6 +18,9 @@ export function tabActions(
 ) {
   return {
     'suspend-tab': ({ tabId }: Target) => suspender.toggleTab(tabId),
+    // The toolbar icon's menu also opens on suspended tabs, where an item
+    // called "Suspend" shouldn't load the tab as the shortcut does.
+    'suspend-only': ({ tabId }: Target) => suspender.suspendTab(tabId),
     'suspend-others': ({ windowId }: Target) =>
       suspender.suspendOthers(windowId),
     'unsuspend-all': ({ windowId }: Target) => suspender.unsuspendAll(windowId),

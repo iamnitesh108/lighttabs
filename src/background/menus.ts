@@ -27,6 +27,7 @@ export const menus: Menu[] = [
   {
     context: 'action',
     entries: [
+      { action: 'suspend-only', title: 'Suspend this tab' },
       { action: 'suspend-others', title: 'Suspend other tabs' },
       { action: 'unsuspend-all', title: 'Unsuspend all tabs' },
       { action: 'save-window', title: 'Save this window' },

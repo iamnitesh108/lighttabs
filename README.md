@@ -48,7 +48,7 @@ Works in Brave, Chrome, Edge and other Chromium browsers (version 121 or newer).
 **Right-click menu**
 
 - On any page: suspend this tab or the others, save this tab or window, never suspend this site.
-- On the toolbar icon: suspend other tabs, unsuspend all, save this window, open saved tabs.
+- On the toolbar icon: suspend this tab or the others, unsuspend all, save this window, open saved tabs.
 
 ## How it works
 
