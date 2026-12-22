@@ -1,10 +1,11 @@
+import type { TabInfo } from '../core/tab.ts'
 import type { Browser } from '../platform/browser.ts'
 import type { Pages } from './pages.ts'
 import type { ValueStore } from './ports.ts'
 import type { Target } from './tab-actions.ts'
 
 /**
- * The overview shortcut works like a switch: used on any tab it shows the
+ * The toolbar icon and the overview shortcut work like a switch: used on any tab it shows the
  * window's overview, used on the overview it goes back to the tab it came
  * from. Each window has its own overview, so each remembers its own tab.
  */
@@ -33,10 +34,30 @@ export class OverviewToggle {
       await this.pages.showOverview(from.windowId)
       return
     }
-    const back = (await this.cameFrom.get())?.[from.windowId]
+    const back = await this.openedFrom(from.windowId)
     // The tab may have closed since; then the overview simply stays.
-    if (!back || !(await this.browser.getTab(back.tabId))) return
-    await this.browser.activate(back.tabId)
+    if (!back) return
+    await this.browser.activate(back.id)
     await this.browser.focusWindow(back.windowId)
+  }
+
+  /** The tab a window's overview was opened from, if it's still open. */
+  async openedFrom(windowId: number): Promise<TabInfo | null> {
+    const from = (await this.cameFrom.get())?.[windowId]
+    return from ? this.browser.getTab(from.tabId) : null
+  }
+
+  /** The browser gave a tab a new id (it was suspended): still go back to it. */
+  async tabReplaced(added: number, removed: number): Promise<void> {
+    const all = Object.entries((await this.cameFrom.get()) ?? {})
+    if (!all.some(([, from]) => from.tabId === removed)) return
+    await this.cameFrom.update((current) =>
+      Object.fromEntries(
+        Object.entries(current ?? {}).map(([windowId, from]) => [
+          windowId,
+          from.tabId === removed ? { ...from, tabId: added } : from,
+        ]),
+      ),
+    )
   }
 }

@@ -84,6 +84,23 @@ describe('OverviewToggle', () => {
     expect(overviews()).toHaveLength(1)
   })
 
+  it('goes back to a tab that got a new id because it was suspended', async () => {
+    const { browser, toggle, front } = setup()
+    const google = browser.addTab({ active: true })
+    await toggle.toggle({ tabId: google.id, windowId: 1 })
+    const suspended = browser.addTab()
+    await browser.removeTabs([google.id])
+    await toggle.tabReplaced(suspended.id, google.id)
+
+    expect((await toggle.openedFrom(1))?.id).toBe(suspended.id)
+    await toggle.toggle({ tabId: front().id, windowId: 1 })
+    expect(front().id).toBe(suspended.id)
+  })
+
+  it('knows no tab it was opened from until it was opened from one', async () => {
+    expect(await setup().toggle.openedFrom(1)).toBeNull()
+  })
+
   it('stays on the overview when the tab it came from has closed', async () => {
     const { browser, toggle, front } = setup()
     const google = browser.addTab({ active: true })

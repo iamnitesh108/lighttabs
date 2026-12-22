@@ -1,7 +1,7 @@
 import type { Settings } from '../core/settings.ts'
 import type { Blocker } from '../core/suspend-policy.ts'
 
-/** What the popup shows about the current tab. */
+/** What the overview's menu shows about a tab. */
 export type TabStatus = {
   title: string
   suspended: boolean
@@ -15,20 +15,17 @@ export type TabStatus = {
   paused: boolean
 }
 
-export type Stats = {
-  tabs: number
-  suspended: number
-  lists: number
-  savedTabs: number
-}
-
 /**
  * Every request the pages can send to the background, with its reply.
  * Adding a request here makes the compiler demand a handler for it.
  */
 export type Requests = {
   'tab-status': { request: { tabId: number }; reply: TabStatus }
-  stats: { request: Record<string, never>; reply: Stats }
+  /** The tab a window's overview was opened from, if it's still open. */
+  'opened-from': {
+    request: { windowId: number }
+    reply: { tabId: number; groupId: number } | null
+  }
   'suspend-tab': { request: { tabId: number }; reply: null }
   'suspend-others': {
     request: { windowId: number }
@@ -57,8 +54,6 @@ export type Requests = {
   'arrange-cards': { request: { tabIds: number[] }; reply: null }
   'arrange-items': { request: { keys: string[] }; reply: null }
   'reset-arrangement': { request: Record<string, never>; reply: null }
-  'open-saved': { request: { windowId?: number }; reply: null }
-  'open-overview': { request: { windowId: number }; reply: null }
   'restore-session': {
     request: { sessionId: string; windowId: number; newWindow: boolean }
     reply: null

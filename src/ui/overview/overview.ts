@@ -20,6 +20,7 @@ import { send } from '../../shared/messages.ts'
 import { byId, el } from '../shared/dom.ts'
 import { faviconUrl } from '../shared/favicon.ts'
 import { groupColorValues } from '../shared/group-color.ts'
+import { setUpMenu } from './menu.ts'
 
 // Everything here happens only while this page is open: it reads the tabs
 // when it opens, and again only when a tab changes. Searching works on the
@@ -438,9 +439,13 @@ async function toggleSuspended(
   try {
     await sendForCard(suspended ? 'unsuspend-tab' : 'suspend-tab', card)
   } catch (error) {
-    // Shown until the next redraw.
-    byId('summary').textContent = (error as Error).message
+    say((error as Error).message)
   }
+}
+
+/** Shows a line of text in place of the summary, until the next redraw. */
+function say(text: string): void {
+  byId('summary').textContent = text
 }
 
 document.addEventListener('click', (event) => {
@@ -699,6 +704,8 @@ function setUpToggle(
 
 setUpToggle(oneColumn, (on) => document.body.classList.toggle('one-column', on))
 setUpToggle(reverse, (on) => (reversed = on))
+
+setUpMenu(say)
 
 // The saved page takes this page's place in the tab, and its button comes
 // back here. Replacing keeps the switches out of the tab's history.

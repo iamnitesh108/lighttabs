@@ -15,9 +15,9 @@ const blockerText: Record<Blocker, string> = {
   'auto-suspend-off': 'Automatic suspending is off.',
 }
 
-/** One line about what will happen to the current tab, for the popup. */
+/** One line about what will happen to a tab in the background. */
 export function describeStatus(status: TabStatus): string {
   if (status.suspended) return blockerText['already-suspended']
   if (status.blocker) return blockerText[status.blocker]
-  return `Suspends ${formatMinutes(status.suspendAfterMinutes)} after you leave it.`
+  return `Suspends ${formatMinutes(status.suspendAfterMinutes)} after you left it.`
 }

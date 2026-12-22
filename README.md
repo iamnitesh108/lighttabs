@@ -30,12 +30,14 @@ Works in Brave, Chrome, Edge and other Chromium browsers (version 121 or newer).
 **Tab groups**
 
 - Saved lists remember tab groups (name, colour, collapsed) and restore them as groups.
-- From the popup: suspend the other tabs of a group, or save a whole group into a list named after it.
+- From the overview's menu: suspend the group of the tab you came from, or save it into a list named after it.
 
 **Overview of all tabs**
 
 - Every open tab as a card, grouped by window and tab group, with a search box: type to filter, Enter to switch to the first match, Escape to clear.
-- Click a card to switch to that tab, or its × to close the tab. From the keyboard, the arrow keys move between cards and Enter opens the tab. Opens from the popup (grid icon), the toolbar icon's menu, or a shortcut you set, in the window you use it in: each window gets its own overview, all showing every tab. Using the shortcut again on the overview takes you back to the tab you came from.
+- Click a card to switch to that tab, or its × to close the tab. From the keyboard, the arrow keys move between cards and Enter opens the tab.
+- Click the LightTabs icon in the toolbar (or press Alt+Shift+L) to open it, and again to go back to the tab you came from. Each window gets its own overview, all showing every tab.
+- The menu (three dots) suspends, unsuspends or saves the whole window, saves all windows, and opens the settings. It also has the options of the tab you came from: save it, never suspend its site, or keep it loaded for now.
 - Click the site's icon on a card to suspend its tab, or to load it if it's suspended (its icon and title are faded), without leaving the overview.
 - Drag cards to arrange them your way: tabs anywhere in their window, a tab group (by its title) between any two tabs, and a group's tabs within the group. Alt+Arrow keys do the same from the keyboard. The tab bar itself doesn't change, and **Tab bar order** puts the cards back.
 - The list icon next to the search box shows the cards one under another (the grid icon goes back), and the arrows icon shows them from last to first. Both are remembered.
@@ -56,7 +58,7 @@ A suspended tab shows a small page with the site's title and a faded icon. That 
 - The extension doesn't need access to the pages you visit, and it runs no code inside them.
 - Updates wait for a browser restart while a suspended tab is on screen, so an update never closes one.
 
-If you prefer, turn off **Load a suspended tab only when I click the page** in the settings. LightTabs then uses the browser's own tab discarding: a suspended tab reloads as soon as you open it, and suspended tabs keep working even if the extension is removed. With the default, click **Unsuspend all tabs** in each window before removing LightTabs.
+If you prefer, turn off **Load a suspended tab only when I click the page** in the settings. LightTabs then uses the browser's own tab discarding: a suspended tab reloads as soon as you open it, and suspended tabs keep working even if the extension is removed. With the default, choose **Unsuspend this window** from the overview's menu in each window before removing LightTabs.
 
 ### About Brave's Memory Saver
 
@@ -116,7 +118,7 @@ The code is split into three layers:
 
 - `src/core`: plain logic with no browser APIs (when a tab may be suspended, settings, saved lists, import and export). Easy to test.
 - `src/platform`: thin wrappers around `chrome.*` (tabs, storage).
-- `src/background`, `src/ui`: the service worker and the three pages (popup, saved tabs, settings). The pages talk to the service worker through typed messages; it's the only part that changes tabs or saved lists.
+- `src/background`, `src/ui`: the service worker and the pages (overview, saved tabs, settings, suspended tab). The pages talk to the service worker through typed messages; it's the only part that changes tabs or saved lists.
 
 ## License
 

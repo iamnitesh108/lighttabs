@@ -14,7 +14,6 @@
   },
   "action": {
     "default_title": "LightTabs",
-    "default_popup": "ui/popup/popup.html",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png"
@@ -37,7 +36,7 @@
   "commands": {
     "_execute_action": {
       "suggested_key": { "default": "Alt+Shift+L" },
-      "description": "Open LightTabs"
+      "description": "Show or leave the overview of all tabs"
     },
     "suspend-tab": {
       "suggested_key": { "default": "Alt+Shift+S" },

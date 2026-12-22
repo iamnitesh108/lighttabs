@@ -92,13 +92,13 @@ async function main(): Promise<void> {
 
   const store = new SettingsStore()
   show(await store.get())
-  store.onChange(show) // changes made from the popup show up here too
+  store.onChange(show) // changes made from the overview show up here too
 
   const shortcuts = byId('shortcuts')
   for (const command of await chrome.commands.getAll()) {
     const name =
       command.name === '_execute_action'
-        ? 'Open LightTabs'
+        ? 'Show or leave the overview'
         : command.description
     shortcuts.append(
       el('dt', {}, name ?? ''),

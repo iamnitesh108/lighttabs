@@ -6,8 +6,6 @@
 import { placeholderPath } from '../core/placeholder.ts'
 import type { Arrangement } from '../core/overview.ts'
 import { arrangementKey } from '../core/overview.ts'
-import { countTabs } from '../core/sessions.ts'
-import { isSuspended } from '../core/tab.ts'
 import { ActivityStore } from '../platform/activity-store.ts'
 import { ChromeAlarm } from '../platform/chrome-alarm.ts'
 import { ChromeBrowser } from '../platform/browser.ts'
@@ -73,21 +71,13 @@ const actions = tabActions(suspender, saver, pages, overview)
 
 const handlers: Handlers = {
   'tab-status': ({ tabId }) => suspender.status(tabId),
-  stats: async () => {
-    const [tabs, lists] = await Promise.all([
-      browser.queryTabs(),
-      sessions.list(),
-    ])
-    return {
-      tabs: tabs.length,
-      suspended: tabs.filter(isSuspended).length,
-      lists: lists.length,
-      savedTabs: countTabs(lists),
-    }
+  'opened-from': async ({ windowId }) => {
+    const tab = await overview.openedFrom(windowId)
+    return tab && { tabId: tab.id, groupId: tab.groupId }
   },
   'suspend-tab': async ({ tabId }) => (await suspender.suspendTab(tabId), null),
-  // Jobs over many tabs reply once they've started: the popup shows what's
-  // happening right away, and may be closed before they finish.
+  // Jobs over many tabs reply once they've started, so the page can say
+  // what's happening right away.
   'suspend-others': async ({ windowId }) => {
     const { count } = await suspender.suspendOthers(windowId)
     return { count }
@@ -137,11 +127,6 @@ const handlers: Handlers = {
     null
   ),
   'reset-arrangement': async () => (await overviewOrder.reset(), null),
-  'open-saved': async ({ windowId }) => (await pages.showSaved(windowId), null),
-  'open-overview': async ({ windowId }) => (
-    await pages.showOverview(windowId),
-    null
-  ),
   'restore-session': async ({ sessionId, windowId, newWindow }) => (
     await saver.restoreSession(sessionId, windowId, newWindow),
     null
@@ -239,6 +224,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 chrome.tabs.onReplaced.addListener((added, removed) => {
   void activity.tabReplaced(added, removed)
   void overviewOrder.tabReplaced(added, removed)
+  void overview.tabReplaced(added, removed)
   badge.scheduleUpdate()
 })
 settings.onChange(() => {
@@ -246,12 +232,13 @@ settings.onChange(() => {
   void timer.checkSoon()
 })
 
+chrome.action.onClicked.addListener((tab) => runAction('open-overview', tab))
 chrome.commands.onCommand.addListener((command, tab) => runAction(command, tab))
 chrome.contextMenus.onClicked.addListener((info, tab) =>
   runAction(actionOf(String(info.menuItemId)), tab),
 )
 
-/** Runs a shortcut's or menu item's action on the tab it was used on. */
+/** Runs what the toolbar icon, a shortcut or a menu item does, on the tab it was used on. */
 async function runAction(name: string, tab?: chrome.tabs.Tab): Promise<void> {
   if (tab?.id === undefined || !(name in actions)) return
   const target: Target = { tabId: tab.id, windowId: tab.windowId }

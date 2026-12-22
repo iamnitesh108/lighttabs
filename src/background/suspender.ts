@@ -14,7 +14,7 @@ import type { SettingsSource } from './ports.ts'
 
 /**
  * A job over many tabs: how many tabs it covers (known right away, for the
- * popup to show), and when it has finished.
+ * page to show), and when it has finished.
  */
 export type TabJob = { count: number; done: Promise<void> }
 
@@ -255,7 +255,7 @@ export class Suspender {
     return !tabs.some((t) => t.placeholder && !t.discarded && t.active)
   }
 
-  /** What the popup says about a tab: evaluated as if you left it right now. */
+  /** What the overview's menu says about a tab: evaluated as if you left it right now. */
   async status(tabId: number): Promise<TabStatus> {
     const { browser, activity, isOnline } = this.deps
     const settings = await this.deps.settings.get()
