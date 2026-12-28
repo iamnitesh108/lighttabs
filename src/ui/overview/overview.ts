@@ -76,13 +76,10 @@ let selected = 0
 let ownTabId: number | undefined
 /** Cards shown from last to first; what's saved is always first to last. */
 let reversed = false
-/** Tabs changed while this page was hidden. */
-let stale = false
 const ownUrl = chrome.runtime.getURL('ui/overview/overview.html')
 
 /** Reads the tabs again and redraws. */
 async function refresh(): Promise<void> {
-  stale = false
   // Every window can have an overview; they don't list each other.
   tabs = withContainers(
     (await browser.queryTabs()).filter(
@@ -730,7 +727,10 @@ function cardInColumn(card: HTMLElement, step: -1 | 1): HTMLElement | null {
   return null
 }
 
-/** Saves the new order of the moved one and its siblings, then redraws. */
+/**
+ * Saves the new order of the moved one and its siblings. The page already
+ * shows it; it's redrawn once the change is stored, like in other windows.
+ */
 async function saveOrder(moved: HTMLElement): Promise<void> {
   const container = moved.parentElement
   if (!container) return
@@ -745,7 +745,6 @@ async function saveOrder(moved: HTMLElement): Promise<void> {
     await send('arrange-cards', {
       tabIds: siblings.map((c) => Number(c.dataset.tab)),
     })
-  await refresh()
 }
 
 windowsElement.addEventListener('dragstart', (event) => {
@@ -906,12 +905,12 @@ function setUpToggle(
     const on = button.getAttribute('aria-pressed') !== 'true'
     localStorage.setItem(key, String(on))
     show(on)
-    void refresh()
   })
 }
 
 setUpToggle(oneColumn, (on) => document.body.classList.toggle('one-column', on))
 setUpToggle(reverse, (on) => (reversed = on))
+reverse.addEventListener('click', () => void refresh())
 
 setUpMenu(say, () => ({
   closable: duplicateIds.size,
@@ -968,7 +967,7 @@ document.addEventListener('keydown', (event) => {
 // Coming back to this tab: up to date, and ready to type a new search.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return
-  if (stale) void refresh()
+  void refresh()
   search.focus()
   search.select()
 })
@@ -979,10 +978,7 @@ let timer: ReturnType<typeof setTimeout> | undefined
 function scheduleRefresh(): void {
   clearTimeout(timer)
   // Nobody sees a hidden page: it's redrawn once, when it's shown again.
-  if (document.hidden) {
-    stale = true
-    return
-  }
+  if (document.hidden) return
   // Redrawing would drop the card being dragged: wait until it's let go.
   timer = setTimeout(() => (dragged ? scheduleRefresh() : void refresh()), 150)
 }
@@ -994,12 +990,15 @@ for (const event of [
   chrome.tabs.onAttached,
   chrome.tabs.onDetached,
   chrome.tabs.onReplaced,
-  chrome.tabs.onActivated,
   chrome.tabGroups.onUpdated,
 ] as chrome.events.Event<() => void>[]) {
   event.addListener(scheduleRefresh)
 }
-// Cards arranged in another window's overview: show the same order here.
+// Coming back to this tab already redraws the page.
+chrome.tabs.onActivated.addListener(({ tabId }) => {
+  if (tabId !== ownTabId) scheduleRefresh()
+})
+// Cards arranged here or in another window's overview: show the same order.
 chrome.storage.session.onChanged.addListener((changes) => {
   if (arrangementKey in changes || tabContainersKey in changes)
     scheduleRefresh()
