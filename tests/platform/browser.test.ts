@@ -73,3 +73,34 @@ describe('ChromeBrowser and sound', () => {
     })
   })
 })
+
+/** Like the browser, discarding gives the tab a new id and unmutes it. */
+function stubDiscard(muted: boolean): unknown[] {
+  const updates: unknown[] = []
+  vi.stubGlobal('chrome', {
+    tabs: {
+      get: async () => ({ mutedInfo: { muted } }),
+      discard: async () => ({ id: 2, discarded: true }),
+      update: async (...update: unknown[]) => void updates.push(update),
+    },
+  })
+  return updates
+}
+
+describe('ChromeBrowser.discard', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const browser = new ChromeBrowser(testPlaceholderBase)
+
+  it('keeps a muted tab muted', async () => {
+    const updates = stubDiscard(true)
+    expect(await browser.discard(1)).toBe(true)
+    expect(updates).toEqual([[2, { muted: true }]])
+  })
+
+  it('leaves other tabs alone', async () => {
+    const updates = stubDiscard(false)
+    expect(await browser.discard(1)).toBe(true)
+    expect(updates).toEqual([])
+  })
+})

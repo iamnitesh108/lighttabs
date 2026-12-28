@@ -71,8 +71,12 @@ export class ChromeBrowser implements Browser {
 
   async discard(id: number): Promise<boolean> {
     try {
+      const { mutedInfo } = await chrome.tabs.get(id)
       const tab = await chrome.tabs.discard(id)
-      return tab?.discarded === true
+      if (!tab?.discarded || tab.id === undefined) return false
+      // The browser unmutes a tab it unloads: it would play when loaded again.
+      if (mutedInfo?.muted) await this.setMuted(tab.id, true)
+      return true
     } catch {
       // The browser refuses some tabs (for example one still loading its
       // first page); leaving them loaded is the safe outcome.
