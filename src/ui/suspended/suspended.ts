@@ -1,5 +1,7 @@
 import type { SuspendedPage } from '../../core/placeholder.ts'
 import { parsePlaceholder } from '../../core/placeholder.ts'
+import { isBrave } from '../../platform/brave.ts'
+import { send } from '../../shared/messages.ts'
 import { byId } from '../shared/dom.ts'
 import { faviconUrl } from '../shared/favicon.ts'
 
@@ -17,11 +19,33 @@ if (page) {
   document.title = page.title || page.url
   byId('title').textContent = page.title || page.url
   byId('address').textContent = page.url
+  // First, because the background discards this page once its icon shows. Not
+  // waited for: pages open for longer add up when many tabs are suspended.
+  void sayContainer()
   showIcon(page.url)
   button.addEventListener('click', () => load(page), { once: true })
 } else {
   byId('title').textContent = 'This suspended tab has no address to load.'
   button.disabled = true
+}
+
+/**
+ * Tells the background which Brave container this tab is in. Brave keeps
+ * this page's localStorage apart in each container, so an id kept there
+ * tells them apart.
+ */
+async function sayContainer(): Promise<void> {
+  if (!isBrave()) return
+  const id = localStorage.getItem('container-id') ?? crypto.randomUUID()
+  localStorage.setItem('container-id', id)
+  try {
+    const tab = await chrome.tabs.getCurrent()
+    if (tab?.id !== undefined)
+      await send('container-seen', { tabId: tab.id, id })
+  } catch (error) {
+    // The tab works the same; its copies just aren't closed as duplicates.
+    console.warn('LightTabs: container not recorded', error)
+  }
 }
 
 /** How long to wait for going back to start before opening the address instead. */

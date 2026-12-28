@@ -434,6 +434,11 @@ mark {
   border-top: 1px solid var(--border);
 }
 
+.menu-note {
+  padding: 0 var(--space-4) var(--space-1);
+  font-size: 12px;
+}
+
 .menu-tab {
   padding: var(--space-1) var(--space-4);
   font-size: 12px;

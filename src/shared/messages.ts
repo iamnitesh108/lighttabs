@@ -55,6 +55,8 @@ export type Requests = {
     request: Record<string, never>
     reply: { count: number }
   }
+  /** From a suspended-tab page: the container id kept where it runs. */
+  'container-seen': { request: { tabId: number; id: string }; reply: null }
   'open-new-tab': { request: { windowId: number }; reply: null }
   'arrange-cards': { request: { tabIds: number[] }; reply: null }
   'arrange-items': { request: { keys: string[] }; reply: null }

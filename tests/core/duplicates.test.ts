@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { duplicateTabs } from '../../src/core/duplicates.ts'
+import { duplicateTabs, tabsByPage } from '../../src/core/duplicates.ts'
 import type { TabInfo } from '../../src/core/tab.ts'
 import { FakeBrowser, testPlaceholderBase } from '../support/fakes.ts'
 import { placeholderUrl } from '../../src/core/placeholder.ts'
@@ -53,6 +53,19 @@ describe('duplicateTabs', () => {
     ).toEqual([0])
   })
 
+  it.each([
+    ['in different containers', [{ container: 'work' }, { container: '' }], []],
+    ['in one container', [{ container: 'work' }, { container: 'work' }], [1]],
+    [
+      'whose container is unknown',
+      [{ container: null }, { container: null }],
+      [],
+    ],
+    ['next to one that is unknown', [{}, {}, { container: null }], [1]],
+  ])('looks at copies %s', (_name, tabs, expected) => {
+    expect(picked(...tabs)).toEqual(expected)
+  })
+
   it('counts a suspended tab as the page it stands for', async () => {
     const browser = new FakeBrowser()
     const open = browser.addTab({ url: page, lastAccessed: 5 })
@@ -63,5 +76,21 @@ describe('duplicateTabs', () => {
     expect(duplicateTabs([open, suspended]).map((t) => t.id)).toEqual([
       suspended.id,
     ])
+  })
+})
+
+/** How many tabs each page has, for tabs in these containers. */
+const sizes = (...containers: (string | null)[]) => {
+  const browser = new FakeBrowser()
+  const tabs = containers.map((container) =>
+    browser.addTab({ url: page, container }),
+  )
+  return [...tabsByPage(tabs).values()].map((same) => same.length)
+}
+
+describe('tabsByPage', () => {
+  it('separates containers, unless one of the tabs could be in any', () => {
+    expect(sizes('work', 'home', 'work')).toEqual([2, 1])
+    expect(sizes('work', 'home', null)).toEqual([3])
   })
 })

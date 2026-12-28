@@ -24,6 +24,7 @@ const tab = (overrides: Partial<TabInfo> = {}): TabInfo => ({
   movedPlaceholder: false,
   suspendedAt: null,
   groupId: -1,
+  container: '',
   autoDiscardable: true,
   ...overrides,
 })

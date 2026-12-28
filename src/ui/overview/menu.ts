@@ -19,11 +19,12 @@ let openedFrom: { tabId: number; groupId: number } | null = null
 
 /**
  * Connects the menu; say shows a line of text on the page, and
- * countDuplicates tells how many tabs "Close duplicates" would close.
+ * countDuplicates tells how many tabs "Close duplicates" would close, and
+ * how many more it leaves because they may be in another container.
  */
 export function setUpMenu(
   say: (text: string) => void,
-  countDuplicates: () => number,
+  countDuplicates: () => { closable: number; unsure: number },
 ): void {
   /** Runs something, showing its error if it fails. */
   const run = async (action: () => Promise<unknown>): Promise<void> => {
@@ -137,11 +138,14 @@ function placeUnderButton(): void {
   menu.style.right = `${document.documentElement.clientWidth - right}px`
 }
 
-/** Offers to close duplicate tabs, only when there are any. */
-function showDuplicates(count: number): void {
-  byId('close-duplicates').hidden = count === 0
+/** Offers to close duplicate tabs, and says why some stay; nothing if there are none. */
+function showDuplicates(count: { closable: number; unsure: number }): void {
+  byId('close-duplicates').hidden = count.closable === 0
   byId('close-duplicates-label').textContent =
-    `Close ${plural(count, 'duplicate tab')}`
+    `Close ${plural(count.closable, 'duplicate tab')}`
+  byId('unsure-duplicates').hidden = count.unsure === 0
+  byId('unsure-duplicates').textContent =
+    `${plural(count.unsure, 'duplicate')} may be in another container. LightTabs can tell once the copies have been suspended.`
 }
 
 async function fill(): Promise<void> {

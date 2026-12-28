@@ -7,7 +7,13 @@ import {
   overviewOf,
   tabsOf,
 } from '../../core/overview.ts'
-import { duplicateTabs, pageKey, tabsByPage } from '../../core/duplicates.ts'
+import type { ContainerIds } from '../../core/containers.ts'
+import { tabContainersKey, withContainers } from '../../core/containers.ts'
+import {
+  duplicateTabs,
+  extraCopies,
+  tabsByPage,
+} from '../../core/duplicates.ts'
 import { columnOrder } from '../../core/grid-nav.ts'
 import { placeholderPath } from '../../core/placeholder.ts'
 import type { GroupInfo } from '../../core/sessions.ts'
@@ -15,6 +21,7 @@ import type { TabInfo } from '../../core/tab.ts'
 import { isSuspended } from '../../core/tab.ts'
 import { matchRanges, searchScore, searchWords } from '../../core/tab-search.ts'
 import { isSuspendableUrl } from '../../core/urls.ts'
+import { isBrave } from '../../platform/brave.ts'
 import { ChromeBrowser } from '../../platform/browser.ts'
 import { SessionValue } from '../../platform/session-value.ts'
 import { send } from '../../shared/messages.ts'
@@ -38,21 +45,27 @@ const reverse = byId<HTMLButtonElement>('reverse')
 /** Read here; only the background writes it. */
 const savedOrder = new SessionValue<Arrangement>(arrangementKey)
 
+const containerIds = new SessionValue<ContainerIds>(tabContainersKey)
+
 let tabs: TabInfo[] = []
 let groups = new Map<number, GroupInfo>()
 /** The tabs "Close duplicate tabs" would close. */
 let duplicateIds = new Set<number>()
 /** The tabs of each web page, to mark the pages open more than once. */
 let pages = new Map<string, TabInfo[]>()
+/** The page each tab is on, as a key of pages. */
+let pageOf = new Map<number, string>()
+/** All extra copies, also those that may be in another container. */
+let extraCount = 0
 /**
- * Set while only some tabs are shown: the copies of one page (see pageKey),
+ * Set while only some tabs are shown: the copies of one page (a key of pages),
  * or of every page with duplicates.
  */
 let only: { page: string } | 'duplicates' | null = null
 /** Window ids in the order shown: the first is "Window 1". */
 let windowIds: number[] = []
 /** The page of the card under the pointer or the keyboard, if any. */
-let pointedPage: string | null = null
+let pointedPage: string | undefined
 /** Whether "Close duplicate tabs" in the menu is pointed at. */
 let pointsAtClose = false
 /** Where the page was scrolled to before showing one page's tabs. */
@@ -71,11 +84,20 @@ const ownUrl = chrome.runtime.getURL('ui/overview/overview.html')
 async function refresh(): Promise<void> {
   stale = false
   // Every window can have an overview; they don't list each other.
-  tabs = (await browser.queryTabs()).filter(
-    (t) => t.id !== ownTabId && !t.url.startsWith(ownUrl),
+  tabs = withContainers(
+    (await browser.queryTabs()).filter(
+      (t) => t.id !== ownTabId && !t.url.startsWith(ownUrl),
+    ),
+    isBrave() ? ((await containerIds.get()) ?? {}) : null,
   )
   duplicateIds = new Set(duplicateTabs(tabs).map((t) => t.id))
   pages = tabsByPage(tabs)
+  pageOf = new Map(
+    [...pages].flatMap(([key, copies]) =>
+      copies.map((t) => [t.id, key] as const),
+    ),
+  )
+  extraCount = extraCopies(pages).length
   groups = await groupsOf(tabs)
   const order = (await savedOrder.get()) ?? noArrangement
   const windows = overviewOf(tabs, order)
@@ -89,7 +111,7 @@ async function refresh(): Promise<void> {
   ]
   byId('summary').replaceChildren(
     counts.filter(Boolean).join(' · '),
-    ...(duplicateIds.size > 0 ? [' · ', duplicatesButton()] : []),
+    ...(extraCount > 0 ? [' · ', duplicatesButton()] : []),
   )
 
   // A redraw while the keyboard is on a card (a tab changed somewhere) would
@@ -373,7 +395,7 @@ function renderCard(
  * those tabs, or all again.
  */
 function copiesButton(tab: TabInfo): HTMLElement | null {
-  const count = copyCount(pageKey(tab))
+  const count = copyCount(pageOf.get(tab.id))
   if (count < 2) return null
   return el(
     'button',
@@ -395,7 +417,7 @@ function duplicatesButton(): HTMLElement {
       type: 'button',
       title: 'Show only the pages open more than once',
     },
-    plural(duplicateIds.size, 'duplicate'),
+    plural(extraCount, 'duplicate'),
   )
 }
 
@@ -405,8 +427,8 @@ function showsOnePage(): boolean {
 }
 
 /** How many tabs are open on a page. */
-function copyCount(page: string | null): number {
-  return page === null ? 0 : (pages.get(page)?.length ?? 0)
+function copyCount(page: string | undefined): number {
+  return page === undefined ? 0 : (pages.get(page)?.length ?? 0)
 }
 
 /**
@@ -416,15 +438,14 @@ function copyCount(page: string | null): number {
 function isHighlighted(tab: TabInfo): boolean {
   if (pointsAtClose) return duplicateIds.has(tab.id)
   // With only one page's tabs shown, all of them would.
-  if (showsOnePage() || pointedPage === null) return false
-  return pageKey(tab) === pointedPage && copyCount(pointedPage) > 1
+  if (showsOnePage() || pointedPage === undefined) return false
+  return pageOf.get(tab.id) === pointedPage && copyCount(pointedPage) > 1
 }
 
 /** Highlights what belongs to the element under the pointer or the keyboard. */
 function pointAt(target: Element | null): void {
   const card = target?.closest<HTMLElement>('.card')
-  const tab = tabs.find((t) => t.id === Number(card?.dataset.tab))
-  const page = tab ? pageKey(tab) : null
+  const page = pageOf.get(Number(card?.dataset.tab))
   const atClose = !!target?.closest('#close-duplicates')
   // Moving within a card changes nothing.
   if (page === pointedPage && atClose === pointsAtClose) return
@@ -441,8 +462,8 @@ function pointAt(target: Element | null): void {
 /** Shows only the tabs open on the same page as a card's, that one selected. */
 function showCopies(card: HTMLElement): void {
   const tab = tabs.find((t) => t.id === Number(card.dataset.tab))
-  const page = tab ? pageKey(tab) : null
-  if (tab && page !== null) showOnly({ page }, tab)
+  const page = tab && pageOf.get(tab.id)
+  if (tab && page !== undefined) showOnly({ page }, tab)
 }
 
 /** Shows only some copies, with the focus on one of them (or the first). */
@@ -892,7 +913,10 @@ function setUpToggle(
 setUpToggle(oneColumn, (on) => document.body.classList.toggle('one-column', on))
 setUpToggle(reverse, (on) => (reversed = on))
 
-setUpMenu(say, () => duplicateIds.size)
+setUpMenu(say, () => ({
+  closable: duplicateIds.size,
+  unsure: extraCount - duplicateIds.size,
+}))
 
 // The saved page takes this page's place in the tab, and its button comes
 // back here. Replacing keeps the switches out of the tab's history.
@@ -977,7 +1001,8 @@ for (const event of [
 }
 // Cards arranged in another window's overview: show the same order here.
 chrome.storage.session.onChanged.addListener((changes) => {
-  if (arrangementKey in changes) scheduleRefresh()
+  if (arrangementKey in changes || tabContainersKey in changes)
+    scheduleRefresh()
 })
 chrome.tabs.onUpdated.addListener((_id, change) => {
   // Only what the cards show; loading progress and the like are ignored.

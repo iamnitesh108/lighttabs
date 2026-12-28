@@ -257,6 +257,7 @@ export class ChromeBrowser implements Browser {
       movedPlaceholder: own?.moved === true,
       suspendedAt: page?.since ?? null,
       groupId: tab.groupId,
+      container: null,
       autoDiscardable: tab.autoDiscardable,
     }
   }

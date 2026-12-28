@@ -84,6 +84,7 @@ export class FakeBrowser implements Browser {
       movedPlaceholder: false,
       suspendedAt: null,
       groupId: -1,
+      container: '',
       autoDiscardable: true,
       ...overrides,
     }

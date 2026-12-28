@@ -35,6 +35,11 @@ export type TabInfo = {
   suspendedAt: number | null
   /** The tab group it's in, or -1 for none. */
   groupId: number
+  /**
+   * Its Brave container (see core/containers.ts), null when it isn't known.
+   * The browser doesn't say, so it's filled in later.
+   */
+  container: string | null
   /** False when the user or another extension has marked the tab "keep loaded". */
   autoDiscardable: boolean
 }

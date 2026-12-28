@@ -3,10 +3,13 @@
 // at the top level, as Manifest V3 requires: the browser starts this worker
 // on demand, and only listeners registered right away receive the event.
 
+import type { ContainerIds } from '../core/containers.ts'
+import { tabContainersKey } from '../core/containers.ts'
 import { duplicateTabs } from '../core/duplicates.ts'
 import { placeholderPath } from '../core/placeholder.ts'
 import type { Arrangement } from '../core/overview.ts'
 import { arrangementKey } from '../core/overview.ts'
+import { isBrave } from '../platform/brave.ts'
 import { ActivityStore } from '../platform/activity-store.ts'
 import { ChromeAlarm } from '../platform/chrome-alarm.ts'
 import { ChromeBrowser } from '../platform/browser.ts'
@@ -28,6 +31,7 @@ import { Suspender } from './suspender.ts'
 import { SuspendTimer } from './suspend-timer.ts'
 import type { Target } from './tab-actions.ts'
 import { tabActions } from './tab-actions.ts'
+import { TabContainers } from './tab-containers.ts'
 import { TabSaver } from './tab-saver.ts'
 
 const timerAlarm = 'suspend-timer'
@@ -67,6 +71,10 @@ const overview = new OverviewToggle(
 const overviewOrder = new OverviewOrder(
   browser,
   new SessionValue<Arrangement>(arrangementKey),
+)
+const containers = new TabContainers(
+  new SessionValue<ContainerIds>(tabContainersKey),
+  isBrave(),
 )
 const actions = tabActions(suspender, saver, pages, overview)
 
@@ -115,10 +123,16 @@ const handlers: Handlers = {
   }),
   'close-tab': async ({ tabId }) => (await browser.removeTabs([tabId]), null),
   'close-duplicates': async () => {
-    const duplicates = duplicateTabs(await browser.queryTabs())
+    const duplicates = duplicateTabs(
+      await containers.place(await browser.queryTabs()),
+    )
     await browser.removeTabs(duplicates.map((t) => t.id))
     return { count: duplicates.length }
   },
+  'container-seen': async ({ tabId, id }) => (
+    await containers.seen(tabId, id),
+    null
+  ),
   'open-new-tab': async ({ windowId }) => {
     await browser.createTab({ windowId, active: true })
     await browser.focusWindow(windowId)
@@ -177,6 +191,8 @@ chrome.runtime.onInstalled.addListener(async () => {
   await createMenus(menus)
   // A copy loaded from another folder is a new install with a new id.
   await suspender.adoptForeignPlaceholders()
+  // Suspended tabs say which container they are in when their page loads.
+  if (isBrave()) await suspender.redrawIcons()
 })
 
 chrome.runtime.onStartup.addListener(async () => {
@@ -225,10 +241,12 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
 })
 chrome.tabs.onRemoved.addListener((tabId) => {
   void activity.tabClosed(tabId)
+  void containers.tabClosed(tabId)
   badge.scheduleUpdate()
 })
 chrome.tabs.onReplaced.addListener((added, removed) => {
   void activity.tabReplaced(added, removed)
+  void containers.tabReplaced(added, removed)
   void overviewOrder.tabReplaced(added, removed)
   void overview.tabReplaced(added, removed)
   badge.scheduleUpdate()
