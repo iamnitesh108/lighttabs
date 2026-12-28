@@ -76,6 +76,8 @@ export class FakeBrowser implements Browser {
       active: false,
       pinned: false,
       audible: false,
+      incognito: false,
+      lastAccessed: 0,
       discarded: false,
       placeholder: false,
       foreignPlaceholder: false,

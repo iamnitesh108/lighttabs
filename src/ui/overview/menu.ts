@@ -17,8 +17,14 @@ const togglePause = byId<HTMLInputElement>('toggle-pause')
 /** The tab the overview was opened from. */
 let openedFrom: { tabId: number; groupId: number } | null = null
 
-/** Connects the menu; say shows a line of text on the page. */
-export function setUpMenu(say: (text: string) => void): void {
+/**
+ * Connects the menu; say shows a line of text on the page, and
+ * countDuplicates tells how many tabs "Close duplicates" would close.
+ */
+export function setUpMenu(
+  say: (text: string) => void,
+  countDuplicates: () => number,
+): void {
   /** Runs something, showing its error if it fails. */
   const run = async (action: () => Promise<unknown>): Promise<void> => {
     try {
@@ -31,6 +37,7 @@ export function setUpMenu(say: (text: string) => void): void {
   menu.addEventListener('beforetoggle', (event) => {
     if (event.newState !== 'open') return
     placeUnderButton()
+    showDuplicates(countDuplicates())
     void run(fill)
   })
 
@@ -87,6 +94,11 @@ const actions = {
   'save-all-windows': async () => {
     await send('save-all-windows', await ownWindow())
   },
+  'close-duplicates': async () => {
+    const { count } = await send('close-duplicates', {})
+    // Otherwise the cards disappearing show it.
+    if (count === 0) return 'No duplicate tabs to close.'
+  },
   settings: () => chrome.runtime.openOptionsPage(),
   'save-tab': async () => {
     if (openedFrom) await send('save-tab', { tabId: openedFrom.tabId })
@@ -123,6 +135,13 @@ function placeUnderButton(): void {
   const { bottom, right } = menuButton.getBoundingClientRect()
   menu.style.top = `${bottom + 4}px`
   menu.style.right = `${document.documentElement.clientWidth - right}px`
+}
+
+/** Offers to close duplicate tabs, only when there are any. */
+function showDuplicates(count: number): void {
+  byId('close-duplicates').hidden = count === 0
+  byId('close-duplicates-label').textContent =
+    `Close ${plural(count, 'duplicate tab')}`
 }
 
 async function fill(): Promise<void> {

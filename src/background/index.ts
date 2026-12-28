@@ -3,6 +3,7 @@
 // at the top level, as Manifest V3 requires: the browser starts this worker
 // on demand, and only listeners registered right away receive the event.
 
+import { duplicateTabs } from '../core/duplicates.ts'
 import { placeholderPath } from '../core/placeholder.ts'
 import type { Arrangement } from '../core/overview.ts'
 import { arrangementKey } from '../core/overview.ts'
@@ -113,6 +114,11 @@ const handlers: Handlers = {
     saved: await saver.saveAllWindows(windowId),
   }),
   'close-tab': async ({ tabId }) => (await browser.removeTabs([tabId]), null),
+  'close-duplicates': async () => {
+    const duplicates = duplicateTabs(await browser.queryTabs())
+    await browser.removeTabs(duplicates.map((t) => t.id))
+    return { count: duplicates.length }
+  },
   'open-new-tab': async ({ windowId }) => {
     await browser.createTab({ windowId, active: true })
     await browser.focusWindow(windowId)

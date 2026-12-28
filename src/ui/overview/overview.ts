@@ -7,6 +7,7 @@ import {
   overviewOf,
   tabsOf,
 } from '../../core/overview.ts'
+import { duplicateTabs } from '../../core/duplicates.ts'
 import { columnOrder } from '../../core/grid-nav.ts'
 import { placeholderPath } from '../../core/placeholder.ts'
 import type { GroupInfo } from '../../core/sessions.ts'
@@ -705,7 +706,7 @@ function setUpToggle(
 setUpToggle(oneColumn, (on) => document.body.classList.toggle('one-column', on))
 setUpToggle(reverse, (on) => (reversed = on))
 
-setUpMenu(say)
+setUpMenu(say, () => duplicateTabs(tabs).length)
 
 // The saved page takes this page's place in the tab, and its button comes
 // back here. Replacing keeps the switches out of the tab's history.

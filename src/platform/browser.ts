@@ -244,6 +244,8 @@ export class ChromeBrowser implements Browser {
       active: tab.active,
       pinned: tab.pinned,
       audible: tab.audible ?? false,
+      incognito: tab.incognito,
+      lastAccessed: tab.lastAccessed,
       discarded: tab.discarded,
       placeholder: page !== null,
       foreignPlaceholder: page !== null && own === null,
