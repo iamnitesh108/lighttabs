@@ -6,6 +6,7 @@ import {
   sortSessions,
   tabsWithGroups,
 } from '../../core/sessions.ts'
+import { hostOf } from '../../core/urls.ts'
 import { exportBackup, exportText } from '../../core/transfer.ts'
 import { SessionStore } from '../../platform/session-store.ts'
 import { send } from '../../shared/messages.ts'
@@ -131,7 +132,7 @@ function renderGroupLabel(group: SavedGroup): HTMLElement {
     { class: 'group-label' },
     el('span', {
       class: 'dot',
-      style: `background: ${groupColorValues[group.color]}`,
+      style: `--group-color: ${groupColorValues[group.color]}`,
     }),
     group.title || 'Tab group',
   )
@@ -156,12 +157,6 @@ function renderTab(
   locked: boolean,
   group?: SavedGroup,
 ): HTMLElement {
-  let host = ''
-  try {
-    host = new URL(tab.url).host
-  } catch {
-    // Unusual addresses simply show no host.
-  }
   return el(
     'li',
     {
@@ -187,13 +182,13 @@ function renderTab(
       }),
       el('span', { class: 'tab-title' }, tab.title),
     ),
-    el('span', { class: 'tab-host' }, host),
+    el('span', { class: 'tab-host' }, hostOf(tab.url)),
     locked
       ? null
       : el(
           'button',
           {
-            class: 'remove',
+            class: 'close',
             type: 'button',
             'data-action': 'remove',
             'aria-label': `Remove ${tab.title}`,

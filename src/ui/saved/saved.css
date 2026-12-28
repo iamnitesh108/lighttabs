@@ -1,43 +1,7 @@
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg);
-}
-
-.topbar-inner,
-.content {
-  max-width: 1200px; /* as wide as the overview, so switching doesn't shift the page */
-  margin: 0 auto;
-  padding: var(--space-4) var(--space-6);
-}
-
-.topbar-inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.title {
-  font-size: 20px;
-}
-
 .tools {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-}
-
-.search {
-  width: 220px;
-  min-height: 32px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--bg);
 }
 
 .message {
@@ -166,23 +130,7 @@
   white-space: nowrap;
 }
 
-.remove {
-  flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.remove:hover {
-  background: var(--border);
-  color: var(--text);
-}
-
-.tab:not(:hover, :focus-within) .remove {
+.tab:not(:hover, :focus-within) .close {
   visibility: hidden;
 }
 
@@ -231,12 +179,6 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--text-muted);
-}
-
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
 }
 
 .tab.in-group {

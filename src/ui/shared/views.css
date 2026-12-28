@@ -1,0 +1,93 @@
+/*
+ * What the overview and the saved page have in common. Not in base.css: every
+ * suspended tab loads that one.
+ */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.topbar-inner,
+.content {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-6);
+}
+
+.topbar-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* The overview and the saved page as two views: the one shown is the page's
+   title, the other a button beside it. Both keep their place on a switch. */
+.views {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+}
+
+.views .title,
+.view-button {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.view-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.view-button:hover {
+  color: var(--text);
+}
+
+/* Keeps its line when there's nothing to sum up, so the titles don't move. */
+.views + .muted {
+  min-height: 1lh;
+}
+
+.search {
+  width: 280px;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+/* The × of a card or a saved tab. */
+.close {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--border);
+  color: var(--text);
+}
+
+/* A tab group's colour. */
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--group-color);
+}

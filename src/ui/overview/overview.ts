@@ -20,7 +20,7 @@ import type { GroupInfo } from '../../core/sessions.ts'
 import type { TabInfo } from '../../core/tab.ts'
 import { isSuspended } from '../../core/tab.ts'
 import { matchRanges, searchScore, searchWords } from '../../core/tab-search.ts'
-import { isSuspendableUrl } from '../../core/urls.ts'
+import { hostOf, isSuspendableUrl } from '../../core/urls.ts'
 import { isBrave } from '../../platform/brave.ts'
 import { ChromeBrowser } from '../../platform/browser.ts'
 import { SessionValue } from '../../platform/session-value.ts'
@@ -311,7 +311,8 @@ function renderCard(
     only !== null &&
     windowIds.length > 1 &&
     `Window ${windowIds.indexOf(tab.windowId) + 1}`
-  const site = (!inWindow || only === 'duplicates') && hostOf(tab.url)
+  const site =
+    (!inWindow || only === 'duplicates') && (hostOf(tab.url) || tab.url)
   const states = [tab.pinned && 'Pinned']
   const copies = copiesButton(tab)
   // Its button leaves less room: a long site is what can be cut off.
@@ -567,14 +568,6 @@ async function groupsOf(
     if (group) found.set(id, group)
   }
   return found
-}
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host || url
-  } catch {
-    return url
-  }
 }
 
 /**

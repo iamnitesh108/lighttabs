@@ -27,3 +27,12 @@ export function isRestorableUrl(url: string): boolean {
     return false
   }
 }
+
+/** The site of an address, or '' when it has none (a file, for example). */
+export function hostOf(url: string): string {
+  try {
+    return new URL(url).host
+  } catch {
+    return ''
+  }
+}
