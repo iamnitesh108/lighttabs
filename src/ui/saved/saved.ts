@@ -18,7 +18,10 @@ import { send } from '../../shared/messages.ts'
 import { byId, el } from '../shared/dom.ts'
 import { faviconUrl } from '../shared/favicon.ts'
 import { groupColorValues } from '../shared/group-color.ts'
+import { setUpToggle } from '../shared/toggle.ts'
 import { DuplicateFinder } from './duplicate-finder.ts'
+import type { ListedTab, Section } from './site-sections.ts'
+import { SiteSections } from './site-sections.ts'
 
 const store = new SessionStore()
 const listsElement = byId('lists')
@@ -31,11 +34,19 @@ let lastRemoved: RemovedTabs[] = []
 let windowId: number = chrome.windows.WINDOW_ID_CURRENT
 /** While a list is being renamed, live updates wait, so the input isn't replaced. */
 let editing = false
+/** Tabs of all lists grouped by site, in place of the lists. */
+let bySite = false
 /** The day the lists were drawn, as their names say "Today" and "Yesterday". */
 let drawnOn = 0
 
 /** What each list was last drawn as, to redraw only the lists that change. */
 let drawn = new WeakMap<SavedSession, HTMLElement>()
+
+const siteSections = new SiteSections(({ list, tab }, details) => {
+  const row = renderTab(list, tab, details)
+  row.dataset.session = list.id // its section isn't a list
+  return row
+})
 
 const duplicates = new DuplicateFinder({
   redraw: render,
@@ -69,25 +80,31 @@ function render(): void {
 
   const shown = searchSessions(sessions, search.value)
   const now = Date.now()
+  const sections = bySite
+    ? siteSections.render(shown, now)
+    : renderSessions(shown, now)
+  listsElement.replaceChildren(...sections.map((s) => s.section))
+  if (sessions.length > 0 && shown.length === 0) {
+    listsElement.append(
+      el('p', { class: 'muted' }, 'No saved tabs match your search.'),
+    )
+  }
+  duplicates.update(sessions, sections)
+}
+
+function renderSessions(
+  shown: readonly SavedSession[],
+  now: number,
+): Section[] {
   if (startOfDay(now) !== drawnOn) {
     drawn = new WeakMap() // "Today" in the names is now "Yesterday"
     drawnOn = startOfDay(now)
   }
-  const sections = shown.map((session) => {
-    const section = drawn.get(session) ?? renderSession(session, now)
-    drawn.set(session, section)
-    return section
+  return shown.map((list) => {
+    const section = drawn.get(list) ?? renderSession(list, now)
+    drawn.set(list, section)
+    return { section, tabs: list.tabs.map((tab) => ({ list, tab })) }
   })
-  if (sessions.length > 0 && shown.length === 0) {
-    sections.push(
-      el('p', { class: 'muted' }, 'No saved tabs match your search.'),
-    )
-  }
-  listsElement.replaceChildren(...sections)
-  duplicates.update(
-    sessions,
-    shown.map((list, i) => ({ list, section: sections[i] })),
-  )
 }
 
 function renderSession(session: SavedSession, now: number): HTMLElement {
@@ -139,7 +156,7 @@ function renderTabs(session: SavedSession): HTMLElement[] {
   for (const { tab, group } of tabsWithGroups(session)) {
     if (group && group.id !== currentGroup) items.push(renderGroupLabel(group))
     currentGroup = group?.id
-    items.push(renderTab(tab, session.locked, group))
+    items.push(renderTab(session, tab, hostOf(tab.url), group))
   }
   return items
 }
@@ -171,8 +188,9 @@ function button(
 
 /** A saved tab; tabs from a tab group get a bar in the group's colour. */
 function renderTab(
+  list: SavedSession,
   tab: SavedTab,
-  locked: boolean,
+  details: string,
   group?: SavedGroup,
 ): HTMLElement {
   return el(
@@ -200,8 +218,8 @@ function renderTab(
       }),
       el('span', { class: 'tab-title' }, tab.title),
     ),
-    el('span', { class: 'tab-host' }, hostOf(tab.url)),
-    locked
+    el('span', { class: 'tab-host' }, details),
+    list.locked
       ? null
       : el(
           'button',
@@ -314,9 +332,7 @@ function startRename(section: HTMLElement, session: SavedSession): void {
 }
 
 /** Removes tabs from their lists, and offers to undo it. */
-function removeTabs(
-  tabs: readonly { list: SavedSession; tab: SavedTab }[],
-): Promise<void> {
+function removeTabs(tabs: readonly ListedTab[]): Promise<void> {
   return act(async () => {
     lastRemoved = await send('remove-tabs', {
       tabs: tabs.map(({ list, tab }) => ({
@@ -341,6 +357,9 @@ byId('undo').addEventListener('click', () => {
     }
   })
 })
+
+setUpToggle(byId('group-by-site'), 'saved', (on) => (bySite = on))
+byId('group-by-site').addEventListener('click', render)
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 search.addEventListener('input', () => {

@@ -65,6 +65,16 @@
   background: var(--bg);
 }
 
+/* As tall as the search box beside them. */
+.topbar .icon-button {
+  width: 32px;
+  height: 32px;
+}
+
+#group-by-site[aria-pressed='true'] {
+  color: var(--accent);
+}
+
 /* The × of a card or a saved tab. */
 .close {
   flex-shrink: 0;

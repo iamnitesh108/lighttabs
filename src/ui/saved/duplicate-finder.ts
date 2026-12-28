@@ -1,11 +1,12 @@
 import { plural } from '../../core/format.ts'
 import { savedMoreThanOnce } from '../../core/saved-duplicates.ts'
-import type { SavedSession, SavedTab } from '../../core/sessions.ts'
+import type { SavedSession } from '../../core/sessions.ts'
 import { hostOf } from '../../core/urls.ts'
 import { byId, el } from '../shared/dom.ts'
+import type { ListedTab, Section } from './site-sections.ts'
 
 /** A saved tab and its row on the page. */
-type Copy = { list: SavedSession; tab: SavedTab; row: HTMLElement }
+type Copy = ListedTab & { row: HTMLElement }
 
 /**
  * Marks the pages saved more than once, in the lists as they are. Nothing is
@@ -46,17 +47,14 @@ export class DuplicateFinder {
   }
 
   /** Marks the lists again after they were drawn. Does nothing while off. */
-  update(
-    sessions: readonly SavedSession[],
-    shown: readonly { list: SavedSession; section: HTMLElement }[],
-  ): void {
+  update(sessions: readonly SavedSession[], shown: readonly Section[]): void {
     this.clear()
     if (!this.on) return
     const counts = savedMoreThanOnce(sessions)
     this.pages = counts.size
-    for (const { list, section } of shown) {
+    for (const { section, tabs } of shown) {
       const rows = section.querySelectorAll<HTMLElement>('.tab')
-      for (const [i, tab] of list.tabs.entries()) {
+      for (const [i, { list, tab }] of tabs.entries()) {
         const count = counts.get(tab.url)
         if (count)
           this.copies.push(this.label({ list, tab, row: rows[i] }, count))
@@ -135,7 +133,7 @@ export class DuplicateFinder {
   private removable(): Copy[] {
     const same = this.highlighted()
     const unlocked = same.filter((c) => !c.list.locked)
-    // Newest lists are at the top.
+    // The newest copy is the first one, in the lists and by site.
     return unlocked.length < same.length ? unlocked : unlocked.slice(1)
   }
 

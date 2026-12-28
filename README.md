@@ -25,6 +25,7 @@ Works in Brave, Chrome, Edge and other Chromium browsers (version 121 or newer).
 - Restore a list without loading it: the tabs appear right away and each page loads when you open it. Restoring 50 tabs doesn't freeze the browser.
 - Open a single saved tab, rename lists, lock the ones you want to keep, search everything you've saved.
 - **Find duplicates** on the saved tabs page shows which pages you saved more than once, right in your lists. Click **3 copies** on a tab to highlight them all, go through them with the arrow keys, and remove the ones you don't need. **Undo** puts back what you removed.
+- The group icon next to the search box shows the tabs of all lists by site, with similar addresses next to each other.
 - Import from a OneTab export (paste it into a text file), and export as a backup file or as plain text.
 - Optionally, once a day, save and close suspended tabs you haven't opened for a few days, so they use no memory at all.
 
@@ -43,7 +44,8 @@ Works in Brave, Chrome, Edge and other Chromium browsers (version 121 or newer).
 - Click the site's icon on a card to suspend its tab, or to load it if it's suspended (its icon and title are faded), without leaving the overview.
 - A tab playing sound has a speaker on its card. Click it to mute the tab, and again to unmute it.
 - Drag cards to arrange them your way: tabs anywhere in their window, a tab group (by its title) between any two tabs, and a group's tabs within the group. Alt+Arrow keys do the same from the keyboard. The tab bar itself doesn't change, and **Tab bar order** puts the cards back.
-- The list icon next to the search box shows the cards one under another (the grid icon goes back), and the arrows icon shows them from last to first. Both are remembered.
+- The group icon next to the search box groups the tabs of all windows by site, with similar addresses next to each other, and puts them back. The tab bar and your tab groups don't change.
+- The list icon beside it shows the cards one under another (the grid icon goes back), and the arrows icon shows them from last to first. Both are remembered.
 - **All tabs** and **Saved tabs** at the top switch the same tab between the overview and your saved lists.
 - A **+ New tab** card at the end of each window opens a new tab in that window.
 - Uses no resources until you open it.

@@ -33,8 +33,16 @@
   border-left: 3px solid var(--group-color);
 }
 
+.group.site {
+  --group-color: var(--border-strong);
+}
+
 .group-title {
   cursor: grab;
+}
+
+.group-title,
+.site-title {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -338,12 +346,6 @@ mark {
 .card-group::after {
   content: '·';
   margin: 0 var(--space-1);
-}
-
-/* As tall as the search box beside them, with room before it. */
-.topbar-actions .icon-button {
-  width: 32px;
-  height: 32px;
 }
 
 .topbar-actions .search {

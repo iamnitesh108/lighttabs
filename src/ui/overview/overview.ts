@@ -1,5 +1,9 @@
 import { plural } from '../../core/format.ts'
-import type { Arrangement, OverviewItem } from '../../core/overview.ts'
+import type {
+  Arrangement,
+  OverviewItem,
+  WindowOverview,
+} from '../../core/overview.ts'
 import {
   arrangementKey,
   isArranged,
@@ -14,6 +18,7 @@ import {
   extraCopies,
   tabsByPage,
 } from '../../core/duplicates.ts'
+import { tabsBySite } from '../../core/by-site.ts'
 import { columnOrder } from '../../core/grid-nav.ts'
 import { placeholderPath } from '../../core/placeholder.ts'
 import type { GroupInfo } from '../../core/sessions.ts'
@@ -28,6 +33,7 @@ import { send } from '../../shared/messages.ts'
 import { byId, el } from '../shared/dom.ts'
 import { faviconUrl } from '../shared/favicon.ts'
 import { groupColorValues } from '../shared/group-color.ts'
+import { setUpToggle } from '../shared/toggle.ts'
 import { highlighted } from './highlighted.ts'
 import { setUpMenu } from './menu.ts'
 import { SavedResults, savedKey } from './saved-results.ts'
@@ -44,6 +50,7 @@ const search = byId<HTMLInputElement>('search')
 const resetOrder = byId<HTMLButtonElement>('reset-order')
 const oneColumn = byId<HTMLButtonElement>('one-column')
 const reverse = byId<HTMLButtonElement>('reverse')
+const groupBySite = byId<HTMLButtonElement>('group-by-site')
 /** Read here; only the background writes it. */
 const savedOrder = new SessionValue<Arrangement>(arrangementKey)
 
@@ -80,6 +87,8 @@ const saved = new SavedResults(() => showSearch())
 let ownTabId: number | undefined
 /** Cards shown from last to first; what's saved is always first to last. */
 let reversed = false
+/** Tabs of all windows grouped by site. They can't be arranged by hand then. */
+let bySite = false
 const ownUrl = chrome.runtime.getURL('ui/overview/overview.html')
 
 /** Reads the tabs again and redraws. */
@@ -103,7 +112,7 @@ async function refresh(): Promise<void> {
   const order = (await savedOrder.get()) ?? noArrangement
   const windows = overviewOf(tabs, order)
   windowIds = windows.map((w) => w.windowId)
-  resetOrder.hidden = !isArranged(tabs, order)
+  resetOrder.hidden = bySite || !isArranged(tabs, order)
   const suspended = tabs.filter(isSuspended).length
   const counts = [
     plural(tabs.length, 'tab'),
@@ -119,28 +128,61 @@ async function refresh(): Promise<void> {
   // otherwise send focus back to the top of the page.
   keepingFocus(() =>
     windowsElement.replaceChildren(
-      ...windows.map((window, i) =>
-        el(
-          'section',
-          { class: 'window' },
-          windows.length > 1 &&
-            el(
-              'h2',
-              { class: 'window-title' },
-              `Window ${i + 1} · ${plural(tabsOf(window.items).length, 'tab')}`,
-            ),
-          // One grid per window: ungrouped tabs as cards, each group a whole row.
-          el(
-            'div',
-            { class: 'cards items' },
-            ...ordered(window.items).map(renderItem),
-            newTabCard(window.windowId),
-          ),
-        ),
-      ),
+      ...(bySite ? [renderSites()] : windows.map(renderWindow)),
     ),
   )
   showSearch()
+}
+
+/** One grid per window: ungrouped tabs as cards, each group a whole row. */
+function renderWindow(
+  { windowId, items }: WindowOverview,
+  index: number,
+  { length }: readonly WindowOverview[],
+): HTMLElement {
+  return el(
+    'section',
+    { class: 'window' },
+    length > 1 &&
+      el(
+        'h2',
+        { class: 'window-title' },
+        `Window ${index + 1} · ${plural(tabsOf(items).length, 'tab')}`,
+      ),
+    el(
+      'div',
+      { class: 'cards items' },
+      ...ordered(items).map(renderItem),
+      newTabCard(windowId),
+    ),
+  )
+}
+
+/** The same grid for all windows together: each site a row, then the rest. */
+function renderSites(): HTMLElement {
+  const { sites, others } = tabsBySite(tabs)
+  return el(
+    'div',
+    { class: 'cards items' },
+    ...ordered(sites).map((s) =>
+      el(
+        'div',
+        { class: 'group site' },
+        el(
+          'h2',
+          { class: 'site-title' },
+          s.site,
+          el('span', { class: 'muted' }, plural(s.tabs.length, 'tab')),
+        ),
+        el(
+          'div',
+          { class: 'cards' },
+          ...ordered(s.tabs).map((tab) => renderCard(tab)),
+        ),
+      ),
+    ),
+    ...ordered(others).map((tab) => renderCard(tab)),
+  )
 }
 
 /** Cards or groups in the order shown. */
@@ -319,15 +361,18 @@ function renderCard(tab: TabInfo, words?: readonly string[]): HTMLElement {
   // Copies look the same: their windows tell them apart. With one page's
   // tabs shown, the site is the same on all of them.
   const inWindow =
-    only !== null &&
+    (only !== null || bySite) &&
     windowIds.length > 1 &&
     `Window ${windowIds.indexOf(tab.windowId) + 1}`
   const site =
-    (!inWindow || only === 'duplicates') && (hostOf(tab.url) || tab.url)
+    (!inWindow || bySite || only === 'duplicates') &&
+    (hostOf(tab.url) || tab.url)
   const states = [tab.pinned && 'Pinned']
   const copies = copiesButton(tab)
   // Its button leaves less room: a long site is what can be cut off.
-  const details = (copies ? [...states, inWindow, site] : [site, ...states])
+  const details = (
+    copies ? [...states, inWindow, site] : [site, inWindow, ...states]
+  )
     .filter(Boolean)
     .join(' · ')
   const classes = [
@@ -371,7 +416,7 @@ function renderCard(tab: TabInfo, words?: readonly string[]): HTMLElement {
           'span',
           { class: 'card-host', 'aria-hidden': 'true' },
           // The group a result is in isn't visible otherwise.
-          words &&
+          (words || bySite) &&
             group &&
             el(
               'span',
@@ -842,6 +887,7 @@ windowsElement.addEventListener('keydown', (event) => {
     (!vertical && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')
   )
     return
+  if (bySite) return
   const moved = movableAt(event.target as Element)
   const group = moved?.classList.contains('group')
   if (!moved || (group && !vertical)) return
@@ -931,31 +977,13 @@ function columnWalk(): HTMLElement[] {
   return walk
 }
 
-/**
- * A button that turns a way of showing the cards on or off. The choice is
- * kept in this page's localStorage: it only changes how this page looks,
- * and it's read at once, before the first draw.
- */
-function setUpToggle(
-  button: HTMLButtonElement,
-  apply: (on: boolean) => void,
-): void {
-  const key = `overview-${button.id}`
-  const show = (on: boolean) => {
-    button.setAttribute('aria-pressed', String(on))
-    apply(on)
-  }
-  show(localStorage.getItem(key) === 'true')
-  button.addEventListener('click', () => {
-    const on = button.getAttribute('aria-pressed') !== 'true'
-    localStorage.setItem(key, String(on))
-    show(on)
-  })
-}
-
-setUpToggle(oneColumn, (on) => document.body.classList.toggle('one-column', on))
-setUpToggle(reverse, (on) => (reversed = on))
-reverse.addEventListener('click', () => void refresh())
+setUpToggle(oneColumn, 'overview', (on) =>
+  document.body.classList.toggle('one-column', on),
+)
+setUpToggle(reverse, 'overview', (on) => (reversed = on))
+setUpToggle(groupBySite, 'overview', (on) => (bySite = on))
+for (const button of [reverse, groupBySite])
+  button.addEventListener('click', () => void refresh())
 
 setUpMenu(say, () => ({
   closable: duplicateIds.size,
