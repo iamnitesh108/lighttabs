@@ -11,7 +11,9 @@ export type TabInfo = {
   title: string
   active: boolean
   pinned: boolean
+  /** Playing sound, also while muted. */
   audible: boolean
+  muted: boolean
   incognito: boolean
   /** When it was last the tab in front of its window (ms since 1970). */
   lastAccessed: number

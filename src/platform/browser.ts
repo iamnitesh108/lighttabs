@@ -37,6 +37,7 @@ export interface Browser {
     active: boolean
     index?: number
   }): Promise<TabInfo>
+  setMuted(id: number, muted: boolean): Promise<void>
   removeTabs(ids: number[]): Promise<void>
   getGroup(id: number): Promise<GroupInfo | null>
   /** Puts tabs of one window into a new group. */
@@ -186,6 +187,10 @@ export class ChromeBrowser implements Browser {
     return this.toTabInfo(await chrome.tabs.create(options))
   }
 
+  async setMuted(id: number, muted: boolean): Promise<void> {
+    await chrome.tabs.update(id, { muted })
+  }
+
   async removeTabs(ids: number[]): Promise<void> {
     if (ids.length > 0) await chrome.tabs.remove(ids)
   }
@@ -249,6 +254,7 @@ export class ChromeBrowser implements Browser {
       active: tab.active,
       pinned: tab.pinned,
       audible: tab.audible ?? false,
+      muted: tab.mutedInfo?.muted ?? false,
       incognito: tab.incognito,
       lastAccessed: tab.lastAccessed,
       discarded: tab.discarded,

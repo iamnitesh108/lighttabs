@@ -76,6 +76,7 @@ export class FakeBrowser implements Browser {
       active: false,
       pinned: false,
       audible: false,
+      muted: false,
       incognito: false,
       lastAccessed: 0,
       discarded: false,
@@ -212,6 +213,12 @@ export class FakeBrowser implements Browser {
     })
     if (options.active) await this.activate(tab.id)
     return { ...tab }
+  }
+
+  async setMuted(id: number, muted: boolean): Promise<void> {
+    const tab = this.tabs.find((t) => t.id === id)
+    if (!tab) throw new Error(`No tab with id: ${id}.`)
+    tab.muted = muted
   }
 
   async removeTabs(ids: number[]): Promise<void> {

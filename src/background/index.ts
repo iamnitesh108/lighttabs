@@ -121,6 +121,11 @@ const handlers: Handlers = {
   'save-all-windows': async ({ windowId }) => ({
     saved: await saver.saveAllWindows(windowId),
   }),
+  'mute-tab': async ({ tabId }) => (await browser.setMuted(tabId, true), null),
+  'unmute-tab': async ({ tabId }) => (
+    await browser.setMuted(tabId, false),
+    null
+  ),
   'close-tab': async ({ tabId }) => (await browser.removeTabs([tabId]), null),
   'close-duplicates': async () => {
     const duplicates = duplicateTabs(

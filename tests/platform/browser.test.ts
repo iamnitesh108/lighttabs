@@ -42,3 +42,34 @@ describe('ChromeBrowser.navigate', () => {
     expect(await browser.navigate(1, url)).toBe(false)
   })
 })
+
+describe('ChromeBrowser and sound', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('tells whether a tab is muted, and mutes it', async () => {
+    const tab = {
+      id: 1,
+      url: 'https://a.com/',
+      audible: true,
+      mutedInfo: { muted: false },
+    }
+    vi.stubGlobal('chrome', {
+      tabs: {
+        get: async () => tab,
+        update: async (_id: number, { muted }: { muted: boolean }) => {
+          tab.mutedInfo.muted = muted
+        },
+      },
+    })
+    const browser = new ChromeBrowser(testPlaceholderBase)
+    expect(await browser.getTab(1)).toMatchObject({
+      audible: true,
+      muted: false,
+    })
+    await browser.setMuted(1, true)
+    expect(await browser.getTab(1)).toMatchObject({
+      audible: true,
+      muted: true,
+    })
+  })
+})

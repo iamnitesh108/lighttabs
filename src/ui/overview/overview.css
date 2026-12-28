@@ -103,7 +103,7 @@
 .card {
   display: grid;
   position: relative;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto 1fr auto auto;
   align-items: center;
   min-width: 0;
   border: 1px solid var(--border);
@@ -141,6 +141,7 @@
 
 .suspend-toggle,
 .copies,
+.sound,
 .close {
   position: relative;
   z-index: 1;
@@ -150,6 +151,7 @@
 .suspend-toggle:focus-visible,
 .copies:focus-visible,
 .show-duplicates:focus-visible,
+.sound:focus-visible,
 .close:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
@@ -194,7 +196,27 @@
   cursor: pointer;
 }
 
+/* Always visible, unlike the × beside it: it shows which tab is playing. */
+.sound {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.sound[aria-pressed='false'] .volume-off,
+.sound[aria-pressed='true'] .volume-on {
+  display: none;
+}
+
 .suspend-toggle:hover,
+.sound:hover,
 .close:hover {
   background: var(--border);
   color: var(--text);

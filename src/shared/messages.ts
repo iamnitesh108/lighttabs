@@ -49,6 +49,8 @@ export type Requests = {
     request: { windowId: number }
     reply: { saved: number }
   }
+  'mute-tab': { request: { tabId: number }; reply: null }
+  'unmute-tab': { request: { tabId: number }; reply: null }
   'close-tab': { request: { tabId: number }; reply: null }
   /** Closes the extra copies of pages open more than once, in every window. */
   'close-duplicates': {

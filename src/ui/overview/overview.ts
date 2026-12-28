@@ -312,7 +312,7 @@ function renderCard(
     windowIds.length > 1 &&
     `Window ${windowIds.indexOf(tab.windowId) + 1}`
   const site = (!inWindow || only === 'duplicates') && hostOf(tab.url)
-  const states = [tab.audible && 'Playing', tab.pinned && 'Pinned']
+  const states = [tab.pinned && 'Pinned']
   const copies = copiesButton(tab)
   // Its button leaves less room: a long site is what can be cut off.
   const details = (copies ? [...states, inWindow, site] : [site, ...states])
@@ -341,7 +341,9 @@ function renderCard(
       type: 'button',
       'aria-current': tab.active ? 'true' : undefined,
       title: tab.url,
-      'aria-label': [title, group?.title, details].filter(Boolean).join(', '),
+      'aria-label': [title, group?.title, details, soundOf(tab)]
+        .filter(Boolean)
+        .join(', '),
     }),
     el(
       'div',
@@ -374,6 +376,7 @@ function renderCard(
         copies,
       ),
     ),
+    soundButton(tab),
     el(
       'button',
       {
@@ -512,6 +515,24 @@ function cardIcon(tab: TabInfo): HTMLElement {
   )
 }
 
+/** What a tab's speaker says, if it has one. */
+function soundOf(tab: TabInfo): 'Playing' | 'Muted' | null {
+  if (tab.muted) return 'Muted'
+  return tab.audible ? 'Playing' : null
+}
+
+/** The speaker on a tab that plays sound or is muted, to mute or unmute it. */
+function soundButton(tab: TabInfo): HTMLElement | null {
+  const sound = soundOf(tab)
+  if (!sound) return null
+  const { content } = byId<HTMLTemplateElement>('sound-button')
+  const button = content.firstElementChild!.cloneNode(true) as HTMLElement
+  button.setAttribute('aria-pressed', String(tab.muted))
+  button.setAttribute('aria-label', `Mute ${tab.title || tab.url}`)
+  button.title = `${sound}. Click to ${tab.muted ? 'unmute' : 'mute'}`
+  return button
+}
+
 /** The text with the searched words marked. */
 function highlighted(text: string, words: readonly string[]): Node[] {
   const nodes: Node[] = []
@@ -583,7 +604,8 @@ async function openTab(
  * the same address, and to nothing if there's none: never a different tab.
  */
 async function sendForCard(
-  type: 'close-tab' | 'suspend-tab' | 'unsuspend-tab',
+  type:
+    'close-tab' | 'suspend-tab' | 'unsuspend-tab' | 'mute-tab' | 'unmute-tab',
   card: HTMLElement,
 ): Promise<void> {
   const { tab, window: windowId, index, url } = card.dataset
@@ -628,6 +650,12 @@ async function toggleSuspended(
   }
 }
 
+/** Mutes a card's tab, or unmutes it; like above, the button changes later. */
+async function toggleMuted(card: HTMLElement, button: Element): Promise<void> {
+  const muted = button.getAttribute('aria-pressed') === 'true'
+  await sendForCard(muted ? 'unmute-tab' : 'mute-tab', card)
+}
+
 /** Shows a line of text in place of the summary, until the next redraw. */
 function say(text: string): void {
   byId('summary').textContent = text
@@ -647,7 +675,9 @@ document.addEventListener('click', (event) => {
   const card = target.closest<HTMLElement>('.card')
   if (!card) return
   const toggle = target.closest('.suspend-toggle')
+  const sound = target.closest('.sound')
   if (toggle) void toggleSuspended(card, toggle)
+  else if (sound) void toggleMuted(card, sound)
   else if (target.closest('.close')) void closeTab(card)
   else if (target.closest('.copies')) {
     if (showsOnePage()) showAll()
@@ -1010,6 +1040,7 @@ chrome.tabs.onUpdated.addListener((_id, change) => {
     change.url ||
     change.discarded !== undefined ||
     change.audible !== undefined ||
+    change.mutedInfo ||
     change.pinned !== undefined ||
     change.groupId !== undefined
   )
