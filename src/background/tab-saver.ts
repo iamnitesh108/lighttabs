@@ -2,6 +2,7 @@ import { unusedSuspendedTabs } from '../core/auto-save.ts'
 import { plural } from '../core/format.ts'
 import type {
   GroupInfo,
+  MovedTabs,
   RemovedTabs,
   SavedSession,
   TabToSave,
@@ -11,6 +12,7 @@ import {
   tabsWithGroups,
   withoutTabs,
   withTabsBack,
+  withTabsFrom,
 } from '../core/sessions.ts'
 import type { TabInfo } from '../core/tab.ts'
 import { parseImport } from '../core/transfer.ts'
@@ -237,6 +239,41 @@ export class TabSaver {
       // It went because nothing was left in it. Else it was deleted since.
       else if (tabIds.length === list.tabs.length) await sessions.add([list])
     }
+  }
+
+  /**
+   * Moves tabs to the end of another list. They're added there before
+   * they're removed here, so an error in between can't lose them.
+   */
+  async moveTabs(
+    from: string,
+    tabIds: readonly string[],
+    to: string,
+  ): Promise<MovedTabs> {
+    const { sessions, makeId } = this.deps
+    const source = await sessions.get(from)
+    if (!source) throw new UserError('That list no longer exists.')
+    if (source.locked)
+      throw new UserError('Unlock the list to move tabs out of it.')
+    let addedIds: string[] = []
+    const target = await sessions.update(to, (list) => {
+      const added = withTabsFrom(list, source, new Set(tabIds), makeId)
+      addedIds = added.addedIds
+      return added.session
+    })
+    if (!target) throw new UserError('That list no longer exists.')
+    const removed = await this.removeTabs(
+      tabIds.map((tabId) => ({ sessionId: from, tabId })),
+    )
+    return { removed, to, addedIds }
+  }
+
+  /** Undoes moveTabs. */
+  async moveBack({ removed, to, addedIds }: MovedTabs): Promise<void> {
+    await this.putBack(removed)
+    await this.deps.sessions.update(to, (list) =>
+      withoutTabs(list, new Set(addedIds)),
+    )
   }
 
   async deleteSession(sessionId: string): Promise<void> {

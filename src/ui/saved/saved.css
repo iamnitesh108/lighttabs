@@ -26,6 +26,17 @@
   contain-intrinsic-height: auto 600px;
 }
 
+/* The list a dragged tab would go to. */
+.list.drop-target {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Nothing to merge with. */
+.only-one [data-action='merge'] {
+  display: none;
+}
+
 .list-header {
   display: flex;
   flex-wrap: wrap;
@@ -212,6 +223,16 @@ body:has(.bottom-bar:not([hidden])) .content {
 
 .dialog::backdrop {
   background: rgb(0 0 0 / 40%);
+}
+
+.merge-into {
+  width: 100%;
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  margin-top: var(--space-3);
 }
 
 .dialog-title {

@@ -102,6 +102,19 @@
       </div>
     </div>
 
+    <dialog id="merge-dialog" class="dialog">
+      <form method="dialog">
+        <h2 class="dialog-title">Merge into another list</h2>
+        <p id="merge-text" class="muted"></p>
+        <label class="visually-hidden" for="merge-into">List</label>
+        <select id="merge-into" class="merge-into"></select>
+        <div class="dialog-actions">
+          <button class="button" value="merge">Merge</button>
+          <button class="button" value="cancel">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="export-dialog" class="dialog">
       <form method="dialog">
         <h2 class="dialog-title">Export saved tabs</h2>

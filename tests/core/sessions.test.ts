@@ -6,6 +6,7 @@ import {
   tabsWithGroups,
   withoutTabs,
   withTabsBack,
+  withTabsFrom,
 } from '../../src/core/sessions.ts'
 
 let counter = 0
@@ -130,10 +131,64 @@ describe('withTabsBack', () => {
     expect(withTabsBack(removed, { list, tabIds: [a, c] })).toEqual(list)
   })
 
+  it('keeps a tab added since, with its group', () => {
+    const news = {
+      id: 'n',
+      title: 'News',
+      color: 'red',
+      collapsed: true,
+    } as const
+    const later = withoutTabs(list, new Set([a]))
+    later.tabs.push({ id: 'new', url: 'https://d.com', title: 'D', group: 'n' })
+    later.groups!.push(news)
+    const back = withTabsBack(later, { list, tabIds: [a] })
+    expect(back.tabs.map((t) => t.title)).toEqual(['A', 'B', 'C', 'D'])
+    expect(back.groups).toEqual([...list.groups!, news])
+  })
+
   it('keeps what changed since', () => {
     const later = { ...withoutTabs(list, new Set([a, b])), name: 'New name' }
     const back = withTabsBack(later, { list, tabIds: [a] })
     expect(back.name).toBe('New name')
     expect(back.tabs.map((t) => t.title)).toEqual(['A', 'C'])
+  })
+})
+
+const save = (...tabs: Parameters<typeof newSession>[0]) =>
+  newSession(tabs, { now: 1, makeId, skipDuplicates: false })
+
+describe('withTabsFrom', () => {
+  const work = {
+    key: 1,
+    title: 'Work',
+    color: 'blue',
+    collapsed: false,
+  } as const
+  const source = save(
+    { url: 'https://a.com', title: 'A', group: work },
+    { url: 'https://b.com', title: 'B', group: work },
+    { url: 'https://c.com', title: 'C' },
+  )
+  const target = save({ url: 'https://d.com', title: 'D' })
+  const [a, b, c] = source.tabs.map((t) => t.id)
+  const titles = (tabIds: string[]) => {
+    const { session, addedIds } = withTabsFrom(
+      target,
+      source,
+      new Set(tabIds),
+      makeId,
+    )
+    expect(session.tabs.slice(1).map((t) => t.id)).toEqual(addedIds)
+    return tabsWithGroups(session).map(({ tab, group }) =>
+      group ? `${tab.title} in ${group.title}` : tab.title,
+    )
+  }
+
+  it('adds them at the end, with groups that come along whole', () => {
+    expect(titles([c, a, b])).toEqual(['D', 'A in Work', 'B in Work', 'C'])
+  })
+
+  it('leaves a group behind if some of its tabs stay', () => {
+    expect(titles([a])).toEqual(['D', 'A'])
   })
 })

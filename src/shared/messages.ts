@@ -1,4 +1,4 @@
-import type { RemovedTabs } from '../core/sessions.ts'
+import type { MovedTabs, RemovedTabs } from '../core/sessions.ts'
 import type { Settings } from '../core/settings.ts'
 import type { Blocker } from '../core/suspend-policy.ts'
 
@@ -83,6 +83,12 @@ export type Requests = {
     reply: RemovedTabs[]
   }
   'put-back-tabs': { request: { removed: RemovedTabs[] }; reply: null }
+  /** Moves tabs to another list; the reply is what 'move-tabs-back' needs. */
+  'move-tabs': {
+    request: { from: string; tabIds: string[]; to: string }
+    reply: MovedTabs
+  }
+  'move-tabs-back': { request: { moved: MovedTabs }; reply: null }
   'delete-session': { request: { sessionId: string }; reply: null }
   'rename-session': {
     request: { sessionId: string; name: string }

@@ -1,10 +1,5 @@
 import { formatSavedAt, plural, startOfDay } from '../../core/format.ts'
-import type {
-  RemovedTabs,
-  SavedGroup,
-  SavedSession,
-  SavedTab,
-} from '../../core/sessions.ts'
+import type { SavedGroup, SavedSession, SavedTab } from '../../core/sessions.ts'
 import {
   countTabs,
   searchSessions,
@@ -20,6 +15,7 @@ import { faviconUrl } from '../shared/favicon.ts'
 import { groupColorValues } from '../shared/group-color.ts'
 import { setUpToggle } from '../shared/toggle.ts'
 import { DuplicateFinder } from './duplicate-finder.ts'
+import { askMergeTarget, setUpTabDrag } from './move-tabs.ts'
 import type { ListedTab, Section } from './site-sections.ts'
 import { SiteSections } from './site-sections.ts'
 
@@ -29,8 +25,8 @@ const message = byId('message')
 const search = byId<HTMLInputElement>('search')
 
 let sessions: SavedSession[] = []
-/** What the Undo button puts back. */
-let lastRemoved: RemovedTabs[] = []
+/** What the Undo button does. */
+let undoLast: () => Promise<unknown> = async () => {}
 let windowId: number = chrome.windows.WINDOW_ID_CURRENT
 /** While a list is being renamed, live updates wait, so the input isn't replaced. */
 let editing = false
@@ -76,6 +72,7 @@ function render(): void {
       : `${plural(total, 'tab')} in ${plural(sessions.length, 'list')}`
   byId('empty').hidden = sessions.length > 0
   byId('export').toggleAttribute('disabled', sessions.length === 0)
+  listsElement.classList.toggle('only-one', sessions.length === 1)
   byId('find-duplicates').toggleAttribute('disabled', sessions.length === 0)
 
   const shown = searchSessions(sessions, search.value)
@@ -140,6 +137,7 @@ function renderSession(session: SavedSession, now: number): HTMLElement {
         button('restore-window', 'Open in new window'),
         button('rename', 'Rename'),
         button('lock', session.locked ? 'Unlock' : 'Lock'),
+        session.locked ? null : button('merge', 'Merge into…'),
         session.locked
           ? null
           : button('delete', 'Delete', { class: 'link-button danger' }),
@@ -291,6 +289,9 @@ listsElement.addEventListener('click', (event) => {
         void act(() => send('delete-session', { sessionId }))
       }
       break
+    case 'merge':
+      if (session) void mergeList(session)
+      break
     case 'rename':
       if (session) startRename(target.closest('section')!, session)
       break
@@ -334,29 +335,64 @@ function startRename(section: HTMLElement, session: SavedSession): void {
 /** Removes tabs from their lists, and offers to undo it. */
 function removeTabs(tabs: readonly ListedTab[]): Promise<void> {
   return act(async () => {
-    lastRemoved = await send('remove-tabs', {
+    const removed = await send('remove-tabs', {
       tabs: tabs.map(({ list, tab }) => ({
         sessionId: list.id,
         tabId: tab.id,
       })),
     })
-    const count = lastRemoved.reduce((n, r) => n + r.tabIds.length, 0)
-    byId('undo-text').textContent = `Removed ${plural(count, 'tab')}.`
-    byId('undo-bar').hidden = count === 0
+    const count = removed.reduce((n, r) => n + r.tabIds.length, 0)
+    if (count > 0)
+      offerUndo(`Removed ${plural(count, 'tab')}.`, () =>
+        send('put-back-tabs', { removed }),
+      )
   })
 }
 
+/** Moves tabs to another list, and offers to undo it. */
+function moveTabs(from: string, tabIds: string[], to: string): Promise<void> {
+  return act(async () => {
+    const moved = await send('move-tabs', { from, tabIds, to })
+    const list = sessions.find((s) => s.id === to)
+    offerUndo(
+      `Moved ${plural(moved.addedIds.length, 'tab')} to ${list ? nameOf(list) : 'the list'}.`,
+      () => send('move-tabs-back', { moved }),
+    )
+  })
+}
+
+async function mergeList(list: SavedSession): Promise<void> {
+  const others = sessions.filter((s) => s.id !== list.id)
+  const to = await askMergeTarget(list, others, nameOf)
+  const tabIds = list.tabs.map((t) => t.id)
+  if (to) await moveTabs(list.id, tabIds, to)
+}
+
+function nameOf(list: SavedSession): string {
+  return list.name || formatSavedAt(list.createdAt, Date.now())
+}
+
+function offerUndo(text: string, undo: () => Promise<unknown>): void {
+  undoLast = undo
+  byId('undo-text').textContent = text
+  byId('undo-bar').hidden = false
+}
+
 byId('undo').addEventListener('click', () => {
-  const removed = lastRemoved
   void act(async () => {
     try {
-      await send('put-back-tabs', { removed })
+      await undoLast()
     } catch (error) {
       byId('undo-bar').hidden = false // to try again
       throw error
     }
   })
 })
+
+setUpTabDrag(
+  listsElement,
+  (from, tabIds, to) => void moveTabs(from, tabIds, to),
+)
 
 setUpToggle(byId('group-by-site'), 'saved', (on) => (bySite = on))
 byId('group-by-site').addEventListener('click', render)

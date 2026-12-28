@@ -181,6 +181,48 @@ describe('removing several saved tabs', () => {
   })
 })
 
+describe('moving saved tabs', () => {
+  it('moves them to the end of the other list, and back', async () => {
+    const { sessions, saver, before } = await threeLists()
+    const [ab, c] = before
+    const moved = await saver.moveTabs(ab.id, [ab.tabs[0].id], c.id)
+    expect(urls(await sessions.list())).toEqual([
+      ['https://b.com/'],
+      ['https://c.com/', 'https://a.com/'],
+      ['https://d.com/'],
+    ])
+    await saver.moveBack(moved)
+    expect(await sessions.list()).toEqual(before)
+  })
+
+  it('merges a whole list, which goes, into a locked one, and back', async () => {
+    const { sessions, saver, before } = await threeLists()
+    const [ab, , d] = before
+    const ids = ab.tabs.map((t) => t.id)
+    const moved = await saver.moveTabs(ab.id, ids, d.id)
+    expect(urls(await sessions.list())).toEqual([
+      ['https://c.com/'],
+      ['https://d.com/', 'https://a.com/', 'https://b.com/'],
+    ])
+    await saver.moveBack(moved)
+    const after = await sessions.list()
+    expect(after).toHaveLength(3)
+    expect(after).toEqual(expect.arrayContaining(before))
+  })
+
+  it('changes nothing if the list is locked or the other one is gone', async () => {
+    const { sessions, saver, before } = await threeLists()
+    const [ab, c, d] = before
+    await expect(saver.moveTabs(d.id, [d.tabs[0].id], c.id)).rejects.toThrow(
+      'Unlock',
+    )
+    await expect(
+      saver.moveTabs(ab.id, [ab.tabs[0].id], 'gone'),
+    ).rejects.toThrow('no longer exists')
+    expect(await sessions.list()).toEqual(before)
+  })
+})
+
 describe('import', () => {
   it('adds lists from a OneTab export and reports what it added', async () => {
     const { sessions, saver } = setup()

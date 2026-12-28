@@ -112,20 +112,77 @@ export type RemovedTabs = { list: SavedSession; tabIds: string[] }
 
 /**
  * The list with removed tabs back in their places. What changed since then
- * stays changed: other tabs removed, a new name.
+ * stays changed: other tabs removed or added, a new name.
  */
 export function withTabsBack(
   session: SavedSession,
   { list, tabIds }: RemovedTabs,
 ): SavedSession {
   const present = new Set([...session.tabs.map((t) => t.id), ...tabIds])
-  const tabs = list.tabs.filter((t) => present.has(t.id))
-  if (!list.groups) return { ...session, tabs }
+  const before = new Set(list.tabs.map((t) => t.id))
+  return withTabsAndGroups(
+    session,
+    [
+      ...list.tabs.filter((t) => present.has(t.id)),
+      ...session.tabs.filter((t) => !before.has(t.id)),
+    ],
+    [...(list.groups ?? []), ...(session.groups ?? [])],
+  )
+}
+
+/** Tabs moved from one list to another, with what it takes to undo it. */
+export type MovedTabs = {
+  removed: RemovedTabs[]
+  to: string
+  /** The ids they have in the list they're in now. */
+  addedIds: string[]
+}
+
+/**
+ * The list with copies of another list's tabs at its end. They get new ids.
+ * A tab group comes along if all its tabs do.
+ */
+export function withTabsFrom(
+  session: SavedSession,
+  source: SavedSession,
+  tabIds: ReadonlySet<string>,
+  makeId: () => string,
+): { session: SavedSession; addedIds: string[] } {
+  const staying = new Set(
+    source.tabs.filter((t) => !tabIds.has(t.id)).map((t) => t.group),
+  )
+  const groups = (source.groups ?? [])
+    .filter((g) => !staying.has(g.id))
+    .map((g) => ({ from: g.id, group: { ...g, id: makeId() } }))
+  const added = source.tabs
+    .filter((t) => tabIds.has(t.id))
+    .map(({ url, title, group: from }): SavedTab => {
+      const group = groups.find((g) => g.from === from)?.group.id
+      return { id: makeId(), url, title, ...(group && { group }) }
+    })
+  return {
+    session: withTabsAndGroups(
+      session,
+      [...session.tabs, ...added],
+      [...(session.groups ?? []), ...groups.map((g) => g.group)],
+    ),
+    addedIds: added.map((t) => t.id),
+  }
+}
+
+/** The list with these tabs, and those of the groups that have any. */
+function withTabsAndGroups(
+  session: SavedSession,
+  tabs: SavedTab[],
+  groups: readonly SavedGroup[],
+): SavedSession {
   const used = new Set(tabs.map((t) => t.group))
+  const byId = new Map(groups.map((g) => [g.id, g]))
+  const kept = [...byId.values()].filter((g) => used.has(g.id))
   return {
     ...session,
     tabs,
-    groups: list.groups.filter((g) => used.has(g.id)),
+    ...((session.groups || kept.length > 0) && { groups: kept }),
   }
 }
 
