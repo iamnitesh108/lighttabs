@@ -92,15 +92,40 @@ export function newSession(
   }
 }
 
-/** The list without one tab; a group left with no tabs goes too. */
-export function withoutTab(session: SavedSession, tabId: string): SavedSession {
-  const tabs = session.tabs.filter((t) => t.id !== tabId)
+/** The list without some tabs; a group left with no tabs goes too. */
+export function withoutTabs(
+  session: SavedSession,
+  tabIds: ReadonlySet<string>,
+): SavedSession {
+  const tabs = session.tabs.filter((t) => !tabIds.has(t.id))
   if (!session.groups) return { ...session, tabs }
   const used = new Set(tabs.map((t) => t.group))
   return {
     ...session,
     tabs,
     groups: session.groups.filter((g) => used.has(g.id)),
+  }
+}
+
+/** Tabs taken out of a list, with the list as it was, to put them back. */
+export type RemovedTabs = { list: SavedSession; tabIds: string[] }
+
+/**
+ * The list with removed tabs back in their places. What changed since then
+ * stays changed: other tabs removed, a new name.
+ */
+export function withTabsBack(
+  session: SavedSession,
+  { list, tabIds }: RemovedTabs,
+): SavedSession {
+  const present = new Set([...session.tabs.map((t) => t.id), ...tabIds])
+  const tabs = list.tabs.filter((t) => present.has(t.id))
+  if (!list.groups) return { ...session, tabs }
+  const used = new Set(tabs.map((t) => t.group))
+  return {
+    ...session,
+    tabs,
+    groups: list.groups.filter((g) => used.has(g.id)),
   }
 }
 

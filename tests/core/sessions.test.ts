@@ -4,7 +4,8 @@ import {
   searchSessions,
   sortSessions,
   tabsWithGroups,
-  withoutTab,
+  withoutTabs,
+  withTabsBack,
 } from '../../src/core/sessions.ts'
 
 let counter = 0
@@ -49,7 +50,7 @@ describe('lists', () => {
 
   it('remove one tab', () => {
     expect(
-      withoutTab(newer, newer.tabs[0].id).tabs.map((t) => t.title),
+      withoutTabs(newer, new Set([newer.tabs[0].id])).tabs.map((t) => t.title),
     ).toEqual(['Hacker News'])
   })
 
@@ -100,6 +101,39 @@ describe('tab groups in lists', () => {
       [{ url: 'https://a.com/', title: 'A', group: { ...work, key: 1 } }],
       { now: 1, makeId: () => `id${++n}`, skipDuplicates: false },
     )
-    expect(withoutTab(session, session.tabs[0].id).groups).toEqual([])
+    expect(withoutTabs(session, new Set([session.tabs[0].id])).groups).toEqual(
+      [],
+    )
+  })
+})
+
+describe('withTabsBack', () => {
+  const work = {
+    key: 1,
+    title: 'Work',
+    color: 'blue',
+    collapsed: false,
+  } as const
+  const list = newSession(
+    [
+      { url: 'https://a.com', title: 'A', group: work },
+      { url: 'https://b.com', title: 'B' },
+      { url: 'https://c.com', title: 'C' },
+    ],
+    { now: 1, makeId, skipDuplicates: false },
+  )
+  const [a, b, c] = list.tabs.map((t) => t.id)
+
+  it('undoes a removal: same places, same groups', () => {
+    const removed = withoutTabs(list, new Set([a, c]))
+    expect(removed.groups).toEqual([])
+    expect(withTabsBack(removed, { list, tabIds: [a, c] })).toEqual(list)
+  })
+
+  it('keeps what changed since', () => {
+    const later = { ...withoutTabs(list, new Set([a, b])), name: 'New name' }
+    const back = withTabsBack(later, { list, tabIds: [a] })
+    expect(back.name).toBe('New name')
+    expect(back.tabs.map((t) => t.title)).toEqual(['A', 'C'])
   })
 })

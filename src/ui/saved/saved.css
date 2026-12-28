@@ -130,8 +130,63 @@
   white-space: nowrap;
 }
 
-.tab:not(:hover, :focus-within) .close {
+.tab:not(:hover, :focus-within, .copy) .close {
   visibility: hidden;
+}
+
+#find-duplicates[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+
+/* On tabs saved more than once, while looking for duplicates. */
+.copies {
+  flex-shrink: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.copies:hover {
+  text-decoration: underline;
+}
+
+/* Outlines take no room, so nothing moves. */
+.tab.copy {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* Over the page, so that opening them moves nothing. */
+.bottom-bars {
+  display: grid;
+  position: fixed;
+  bottom: var(--space-4);
+  left: 50%;
+  justify-items: center;
+  gap: var(--space-2);
+  width: max-content;
+  max-width: calc(100% - 2 * var(--space-4));
+  transform: translateX(-50%);
+}
+
+.bottom-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+/* Room to scroll the last tabs above the bars. */
+body:has(.bottom-bar:not([hidden])) .content {
+  padding-bottom: 120px;
 }
 
 .empty {

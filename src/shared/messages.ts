@@ -1,3 +1,4 @@
+import type { RemovedTabs } from '../core/sessions.ts'
 import type { Settings } from '../core/settings.ts'
 import type { Blocker } from '../core/suspend-policy.ts'
 
@@ -71,7 +72,12 @@ export type Requests = {
     request: { sessionId: string; tabId: string; windowId: number }
     reply: null
   }
-  'remove-tab': { request: { sessionId: string; tabId: string }; reply: null }
+  /** Removes tabs; the reply is what 'put-back-tabs' needs to undo it. */
+  'remove-tabs': {
+    request: { tabs: { sessionId: string; tabId: string }[] }
+    reply: RemovedTabs[]
+  }
+  'put-back-tabs': { request: { removed: RemovedTabs[] }; reply: null }
   'delete-session': { request: { sessionId: string }; reply: null }
   'rename-session': {
     request: { sessionId: string; name: string }

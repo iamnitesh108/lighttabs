@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Pages } from '../../src/background/pages.ts'
 import { TabSaver } from '../../src/background/tab-saver.ts'
+import type { SavedSession } from '../../src/core/sessions.ts'
 import type { Settings } from '../../src/core/settings.ts'
 import {
   Clock,
@@ -130,13 +131,53 @@ describe('restoring', () => {
     ])
   })
 
-  it('protects locked lists from edits and deletion', async () => {
+  it('protects locked lists from deletion', async () => {
     const { saver, session } = await saved()
     await saver.lockSession(session.id, true)
-    await expect(
-      saver.removeTab(session.id, session.tabs[0].id),
-    ).rejects.toThrow('Unlock')
     await expect(saver.deleteSession(session.id)).rejects.toThrow('Unlock')
+  })
+})
+
+/** Lists a, b; c; and d, which is locked. */
+async function threeLists() {
+  const ctx = setup()
+  for (const text of ['https://a.com/\nhttps://b.com/', 'https://c.com/'])
+    await ctx.saver.import(text)
+  await ctx.saver.import('https://d.com/')
+  const before = await ctx.sessions.list()
+  await ctx.saver.lockSession(before[2].id, true)
+  const tabs = before.flatMap((s) =>
+    s.tabs.map((t) => ({ sessionId: s.id, tabId: t.id })),
+  )
+  return { ...ctx, before: await ctx.sessions.list(), tabs }
+}
+const urls = (sessions: SavedSession[]) =>
+  sessions.map((s) => s.tabs.map((t) => t.url))
+
+describe('removing several saved tabs', () => {
+  it('removes them, lists left empty too, but nothing from locked lists', async () => {
+    const { sessions, saver, tabs } = await threeLists()
+    await saver.removeTabs(tabs.slice(1))
+    expect(urls(await sessions.list())).toEqual([
+      ['https://a.com/'],
+      ['https://d.com/'],
+    ])
+  })
+
+  it('can be undone', async () => {
+    const { sessions, saver, before, tabs } = await threeLists()
+    await saver.putBack(await saver.removeTabs(tabs))
+    const after = await sessions.list()
+    expect(after).toHaveLength(3)
+    expect(after).toEqual(expect.arrayContaining(before))
+  })
+
+  it("doesn't bring back a list deleted since", async () => {
+    const { sessions, saver, before, tabs } = await threeLists()
+    const removed = await saver.removeTabs(tabs.slice(0, 1))
+    await saver.deleteSession(before[0].id)
+    await saver.putBack(removed)
+    expect(await sessions.get(before[0].id)).toBeNull()
   })
 })
 

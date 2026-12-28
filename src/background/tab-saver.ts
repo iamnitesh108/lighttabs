@@ -1,7 +1,17 @@
 import { unusedSuspendedTabs } from '../core/auto-save.ts'
 import { plural } from '../core/format.ts'
-import type { GroupInfo, SavedSession, TabToSave } from '../core/sessions.ts'
-import { newSession, tabsWithGroups, withoutTab } from '../core/sessions.ts'
+import type {
+  GroupInfo,
+  RemovedTabs,
+  SavedSession,
+  TabToSave,
+} from '../core/sessions.ts'
+import {
+  newSession,
+  tabsWithGroups,
+  withoutTabs,
+  withTabsBack,
+} from '../core/sessions.ts'
 import type { TabInfo } from '../core/tab.ts'
 import { parseImport } from '../core/transfer.ts'
 import { isSaveableUrl } from '../core/urls.ts'
@@ -191,16 +201,41 @@ export class TabSaver {
 
     await this.deps.browser.createTab({ url: tab.url, windowId, active: false })
     if (!settings.keepListsAfterRestoring && !session.locked) {
-      await this.deps.sessions.update(sessionId, (s) => withoutTab(s, tabId))
+      await this.deps.sessions.update(sessionId, (s) =>
+        withoutTabs(s, new Set([tabId])),
+      )
     }
   }
 
-  async removeTab(sessionId: string, tabId: string): Promise<void> {
-    await this.deps.sessions.update(sessionId, (s) => {
-      if (s.locked)
-        throw new UserError('Unlock the list to remove tabs from it.')
-      return withoutTab(s, tabId)
-    })
+  /** Removes tabs from their lists (not from locked ones); returns what it takes to undo it. */
+  async removeTabs(
+    tabs: readonly { sessionId: string; tabId: string }[],
+  ): Promise<RemovedTabs[]> {
+    const removed: RemovedTabs[] = []
+    for (const id of new Set(tabs.map((t) => t.sessionId))) {
+      const asked = new Set(
+        tabs.filter((t) => t.sessionId === id).map((t) => t.tabId),
+      )
+      await this.deps.sessions.update(id, (list) => {
+        const tabIds = list.tabs.map((t) => t.id).filter((t) => asked.has(t))
+        if (list.locked || tabIds.length === 0) return list
+        removed.push({ list, tabIds })
+        return withoutTabs(list, asked)
+      })
+    }
+    return removed
+  }
+
+  /** Undoes removeTabs. */
+  async putBack(removed: readonly RemovedTabs[]): Promise<void> {
+    const { sessions } = this.deps
+    for (const tabs of removed) {
+      const { list, tabIds } = tabs
+      if (await sessions.get(list.id))
+        await sessions.update(list.id, (s) => withTabsBack(s, tabs))
+      // It went because nothing was left in it. Else it was deleted since.
+      else if (tabIds.length === list.tabs.length) await sessions.add([list])
+    }
   }
 
   async deleteSession(sessionId: string): Promise<void> {

@@ -1,5 +1,10 @@
 import { formatSavedAt, plural, startOfDay } from '../../core/format.ts'
-import type { SavedGroup, SavedSession, SavedTab } from '../../core/sessions.ts'
+import type {
+  RemovedTabs,
+  SavedGroup,
+  SavedSession,
+  SavedTab,
+} from '../../core/sessions.ts'
 import {
   countTabs,
   searchSessions,
@@ -13,6 +18,7 @@ import { send } from '../../shared/messages.ts'
 import { byId, el } from '../shared/dom.ts'
 import { faviconUrl } from '../shared/favicon.ts'
 import { groupColorValues } from '../shared/group-color.ts'
+import { DuplicateFinder } from './duplicate-finder.ts'
 
 const store = new SessionStore()
 const listsElement = byId('lists')
@@ -20,6 +26,8 @@ const message = byId('message')
 const search = byId<HTMLInputElement>('search')
 
 let sessions: SavedSession[] = []
+/** What the Undo button puts back. */
+let lastRemoved: RemovedTabs[] = []
 let windowId: number = chrome.windows.WINDOW_ID_CURRENT
 /** While a list is being renamed, live updates wait, so the input isn't replaced. */
 let editing = false
@@ -28,6 +36,11 @@ let drawnOn = 0
 
 /** What each list was last drawn as, to redraw only the lists that change. */
 let drawn = new WeakMap<SavedSession, HTMLElement>()
+
+const duplicates = new DuplicateFinder({
+  redraw: render,
+  remove: (tabs) => void removeTabs(tabs),
+})
 
 async function load(): Promise<void> {
   sessions = sortSessions(await store.list())
@@ -52,6 +65,7 @@ function render(): void {
       : `${plural(total, 'tab')} in ${plural(sessions.length, 'list')}`
   byId('empty').hidden = sessions.length > 0
   byId('export').toggleAttribute('disabled', sessions.length === 0)
+  byId('find-duplicates').toggleAttribute('disabled', sessions.length === 0)
 
   const shown = searchSessions(sessions, search.value)
   const now = Date.now()
@@ -70,6 +84,10 @@ function render(): void {
     )
   }
   listsElement.replaceChildren(...sections)
+  duplicates.update(
+    sessions,
+    shown.map((list, i) => ({ list, section: sections[i] })),
+  )
 }
 
 function renderSession(session: SavedSession, now: number): HTMLElement {
@@ -225,9 +243,11 @@ listsElement.addEventListener('click', (event) => {
       void act(() => send('restore-tab', { sessionId, tabId, windowId }))
       break
     }
-    case 'remove':
-      void act(() => send('remove-tab', { sessionId, tabId }))
+    case 'remove': {
+      const tab = session?.tabs.find((t) => t.id === tabId)
+      if (session && tab) void removeTabs([{ list: session, tab }])
       break
+    }
     case 'restore':
       void act(() =>
         send('restore-session', { sessionId, windowId, newWindow: false }),
@@ -291,6 +311,35 @@ function startRename(section: HTMLElement, session: SavedSession): void {
   input.addEventListener('blur', () => void finish(true))
 }
 
+/** Removes tabs from their lists, and offers to undo it. */
+function removeTabs(
+  tabs: readonly { list: SavedSession; tab: SavedTab }[],
+): Promise<void> {
+  return act(async () => {
+    lastRemoved = await send('remove-tabs', {
+      tabs: tabs.map(({ list, tab }) => ({
+        sessionId: list.id,
+        tabId: tab.id,
+      })),
+    })
+    const count = lastRemoved.reduce((n, r) => n + r.tabIds.length, 0)
+    byId('undo-text').textContent = `Removed ${plural(count, 'tab')}.`
+    byId('undo-bar').hidden = count === 0
+  })
+}
+
+byId('undo').addEventListener('click', () => {
+  const removed = lastRemoved
+  void act(async () => {
+    try {
+      await send('put-back-tabs', { removed })
+    } catch (error) {
+      byId('undo-bar').hidden = false // to try again
+      throw error
+    }
+  })
+})
+
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 search.addEventListener('input', () => {
   clearTimeout(searchTimer)
@@ -335,9 +384,10 @@ function download(name: string, content: string, type: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-/** Runs an action and shows its error, if any. */
+/** Runs an action and shows its error, if any. Only the last one can be undone. */
 async function act(action: () => Promise<unknown>): Promise<void> {
   say('')
+  byId('undo-bar').hidden = true
   try {
     await action()
   } catch (error) {

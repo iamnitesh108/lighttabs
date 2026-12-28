@@ -29,6 +29,14 @@
             placeholder="Search"
             autocomplete="off"
           />
+          <button
+            id="find-duplicates"
+            class="button"
+            type="button"
+            aria-pressed="false"
+          >
+            Find duplicates
+          </button>
           <button id="import" class="button" type="button">Import</button>
           <button id="export" class="button" type="button">Export</button>
         </div>
@@ -48,6 +56,36 @@
         </p>
       </div>
     </main>
+
+    <div class="bottom-bars">
+      <div id="undo-bar" class="bottom-bar" role="status" hidden>
+        <span id="undo-text"></span>
+        <button id="undo" class="button" type="button">Undo</button>
+      </div>
+      <div id="duplicates-bar" class="bottom-bar" hidden>
+        <span id="duplicates-text" role="status"></span>
+        <span id="duplicates-steps" class="tools" hidden>
+          <button
+            id="previous-copy"
+            class="button"
+            type="button"
+            aria-label="Previous copy"
+          >
+            ↑
+          </button>
+          <button
+            id="next-copy"
+            class="button"
+            type="button"
+            aria-label="Next copy"
+          >
+            ↓
+          </button>
+        </span>
+        <button id="keep-one" class="button" type="button" hidden></button>
+        <button id="duplicates-done" class="button" type="button">Done</button>
+      </div>
+    </div>
 
     <dialog id="export-dialog" class="dialog">
       <form method="dialog">
