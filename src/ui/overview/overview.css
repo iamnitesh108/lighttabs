@@ -102,6 +102,7 @@
 
 .card {
   display: grid;
+  position: relative;
   grid-template-columns: auto 1fr auto;
   align-items: center;
   min-width: 0;
@@ -115,27 +116,43 @@
   background: var(--surface-hover);
 }
 
+/* All copies of the page pointed at. Inside the card, so it doesn't get
+   mixed up with the outline of the card the keyboard is on. */
+.card.highlighted {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* Over the whole card, with the small buttons on top. */
 .card-open {
-  min-width: 0;
-  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-2);
+  position: absolute;
+  inset: 0;
+  padding: 0;
   border: 0;
   border-radius: var(--radius);
   background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
   cursor: pointer;
+}
+
+.suspend-toggle,
+.copies,
+.close {
+  position: relative;
+  z-index: 1;
 }
 
 .group-title:focus-visible,
 .suspend-toggle:focus-visible,
+.copies:focus-visible,
+.show-duplicates:focus-visible,
 .close:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 
 /* The whole card is outlined, its small buttons inside: the card is what you moved to. */
-.card:has(.card-open:focus-visible) {
+.card:has(.card-open:focus-visible),
+#results .card:has(.card-open:focus) {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
@@ -176,6 +193,61 @@
 .close:hover {
   background: var(--border);
   color: var(--text);
+}
+
+/* On cards of a page open more than once: shows only its tabs. Bigger than
+   its text, to be easy to hit, without making the card taller. */
+.copies {
+  flex: none;
+  margin: -4px 0;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.copies:hover {
+  text-decoration: underline;
+}
+
+/* Continues the line under the title; a block of its own isn't underlined. */
+.copies::before {
+  content: '·';
+  display: inline-block;
+  margin-right: 4px;
+  color: var(--text-muted);
+}
+
+.starts-row {
+  grid-column-start: 1;
+}
+
+/* Reads as part of the summary; the underline tells it can be clicked. */
+.show-duplicates {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.show-duplicates:hover {
+  color: var(--text);
+}
+
+.copies-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
 }
 
 /* Shown on the card under the mouse or keyboard, like the tab bar. */
@@ -229,6 +301,7 @@
 .card-text {
   display: grid;
   min-width: 0;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-2);
 }
 
 .card-title,
@@ -242,7 +315,9 @@
   font-weight: 500;
 }
 
-.card-host {
+.card-details {
+  display: flex;
+  min-width: 0;
   font-size: 12px;
   color: var(--text-muted);
 }

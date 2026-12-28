@@ -111,6 +111,11 @@ export class ChromeBrowser implements Browser {
 
   async navigate(id: number, url: string): Promise<boolean> {
     try {
+      // Brave opens an address in an unloaded tab outside the tab's
+      // container, so with other logins. Loading the tab first keeps it; the
+      // new address takes over before the old one is asked for.
+      const { discarded } = await chrome.tabs.get(id)
+      if (discarded) await chrome.tabs.reload(id)
       await chrome.tabs.update(id, { url })
       return true
     } catch {
@@ -244,6 +249,8 @@ export class ChromeBrowser implements Browser {
       active: tab.active,
       pinned: tab.pinned,
       audible: tab.audible ?? false,
+      incognito: tab.incognito,
+      lastAccessed: tab.lastAccessed,
       discarded: tab.discarded,
       placeholder: page !== null,
       foreignPlaceholder: page !== null && own === null,

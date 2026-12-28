@@ -16,6 +16,8 @@ const tab = (overrides: Partial<TabInfo> = {}): TabInfo => ({
   active: false,
   pinned: false,
   audible: false,
+  incognito: false,
+  lastAccessed: 0,
   discarded: false,
   placeholder: false,
   foreignPlaceholder: false,

@@ -7,6 +7,7 @@ import {
   overviewOf,
   tabsOf,
 } from '../../core/overview.ts'
+import { duplicateTabs, pageKey, tabsByPage } from '../../core/duplicates.ts'
 import { columnOrder } from '../../core/grid-nav.ts'
 import { placeholderPath } from '../../core/placeholder.ts'
 import type { GroupInfo } from '../../core/sessions.ts'
@@ -39,7 +40,24 @@ const savedOrder = new SessionValue<Arrangement>(arrangementKey)
 
 let tabs: TabInfo[] = []
 let groups = new Map<number, GroupInfo>()
-/** The tabs matching the search, best first, and the one Enter opens. */
+/** The tabs "Close duplicate tabs" would close. */
+let duplicateIds = new Set<number>()
+/** The tabs of each web page, to mark the pages open more than once. */
+let pages = new Map<string, TabInfo[]>()
+/**
+ * Set while only some tabs are shown: the copies of one page (see pageKey),
+ * or of every page with duplicates.
+ */
+let only: { page: string } | 'duplicates' | null = null
+/** Window ids in the order shown: the first is "Window 1". */
+let windowIds: number[] = []
+/** The page of the card under the pointer or the keyboard, if any. */
+let pointedPage: string | null = null
+/** Whether "Close duplicate tabs" in the menu is pointed at. */
+let pointsAtClose = false
+/** Where the page was scrolled to before showing one page's tabs. */
+let scrollBefore = 0
+/** The tabs matching the search, best first (or one page's tabs), and the one Enter opens. */
 let results: TabInfo[] = []
 let selected = 0
 let ownTabId: number | undefined
@@ -56,18 +74,23 @@ async function refresh(): Promise<void> {
   tabs = (await browser.queryTabs()).filter(
     (t) => t.id !== ownTabId && !t.url.startsWith(ownUrl),
   )
+  duplicateIds = new Set(duplicateTabs(tabs).map((t) => t.id))
+  pages = tabsByPage(tabs)
   groups = await groupsOf(tabs)
   const order = (await savedOrder.get()) ?? noArrangement
   const windows = overviewOf(tabs, order)
+  windowIds = windows.map((w) => w.windowId)
   resetOrder.hidden = !isArranged(tabs, order)
   const suspended = tabs.filter(isSuspended).length
-  byId('summary').textContent = [
+  const counts = [
     plural(tabs.length, 'tab'),
-    windows.length > 1 ? `${windows.length} windows` : '',
-    suspended ? `${suspended} suspended` : '',
+    windows.length > 1 && `${windows.length} windows`,
+    suspended > 0 && `${suspended} suspended`,
   ]
-    .filter(Boolean)
-    .join(' · ')
+  byId('summary').replaceChildren(
+    counts.filter(Boolean).join(' · '),
+    ...(duplicateIds.size > 0 ? [' · ', duplicatesButton()] : []),
+  )
 
   // A redraw while the keyboard is on a card (a tab changed somewhere) would
   // otherwise send focus back to the top of the page.
@@ -124,15 +147,19 @@ function keepingFocus(change: () => void): void {
  */
 function focusedSelectors(): string[] {
   const focused = document.activeElement
-  if (!(focused instanceof HTMLElement) || !windowsElement.contains(focused))
-    return []
+  if (!(focused instanceof HTMLElement)) return []
+  // A tab can have a card in both places, one of them hidden.
+  const place = [windowsElement, resultsElement].find((p) =>
+    p.contains(focused),
+  )
+  if (!place) return []
   const card = focused.closest<HTMLElement>('.card')
   if (card) {
     const { tab, window: windowId, index, url = '' } = card.dataset
-    const place = `[data-window="${windowId}"][data-index="${index}"]`
+    const position = `[data-window="${windowId}"][data-index="${index}"]`
     return [
-      `.card[data-tab="${tab}"] .${focused.className}`,
-      `.card${place}[data-url="${CSS.escape(url)}"] .${focused.className}`,
+      `#${place.id} .card[data-tab="${tab}"] .${focused.className}`,
+      `#${place.id} .card${position}[data-url="${CSS.escape(url)}"] .${focused.className}`,
     ]
   }
   const group = focused.closest<HTMLElement>('.group')
@@ -140,10 +167,17 @@ function focusedSelectors(): string[] {
   return [`.new-tab[data-window="${focused.dataset.window}"]`]
 }
 
-/** Shows everything grouped, or, while searching, the matches best first. */
+/**
+ * Shows everything grouped, or only some tabs: while searching the matches,
+ * best first, or the tabs open on one page.
+ */
 function showSearch(): void {
   const words = searchWords(search.value)
+  const copies = copiesToShow()
+  // Down to one tab of each page, there's nothing left to compare.
+  if (copies.length === 0) only = null
   const searching = words.length > 0
+  const filtered = searching || only !== null
   const previous = results[selected]?.id
   results = searching
     ? tabs
@@ -151,23 +185,44 @@ function showSearch(): void {
         .filter((r): r is { tab: TabInfo; score: number } => r.score !== null)
         .toSorted((a, b) => b.score - a.score) // stable: ties keep tab order
         .map((r) => r.tab)
-    : []
+    : copies.flat()
   // Keep the selection on the same tab when the list is redrawn.
   selected = Math.max(
     0,
     results.findIndex((t) => t.id === previous),
   )
 
-  windowsElement.hidden = searching
-  resultsElement.hidden = !searching
-  if (searching) {
-    resultsElement.replaceChildren(
-      ...results.map((tab, i) => renderCard(tab, words, i === selected)),
+  byId('copies-bar').hidden = only === null
+  byId('copies-text').textContent =
+    `${results.length} tabs open on ${only === 'duplicates' ? plural(copies.length, 'page') : 'this page'}`
+  windowsElement.hidden = filtered
+  resultsElement.hidden = !filtered
+  if (filtered) {
+    keepingFocus(() =>
+      resultsElement.replaceChildren(
+        ...results.map((tab, i) =>
+          // Without a search, the focus is on the cards themselves.
+          renderCard(tab, { words, selected: searching && i === selected }),
+        ),
+      ),
     )
+    // Each page's copies start a row, so they can be told apart.
+    const firsts = new Set(copies.map((c) => results.indexOf(c[0])))
+    for (const i of firsts)
+      resultsElement.children[i].classList.add('starts-row')
   }
   const empty = searching ? results.length === 0 : tabs.length === 0
   emptyElement.hidden = !empty
   emptyElement.textContent = searching ? 'No tabs match.' : 'No other tabs.'
+}
+
+/** The tabs to show on their own, page by page; only pages with copies. */
+function copiesToShow(): TabInfo[][] {
+  if (only === null) return []
+  const page = only === 'duplicates' ? null : only.page
+  return [...tabsByPage(tabs)]
+    .filter(([key, copies]) => copies.length > 1 && (!page || key === page))
+    .map(([, copies]) => copies)
 }
 
 function renderItem(item: OverviewItem): HTMLElement {
@@ -218,30 +273,40 @@ function newTabCard(windowId: number): HTMLElement {
 
 /** A card that can be dragged (search results keep their best-first order). */
 function movableCard(tab: TabInfo, key?: string): HTMLElement {
-  const card = renderCard(tab, [], false)
+  const card = renderCard(tab)
   card.draggable = true
   if (key) card.dataset.key = key
   return card
 }
 
+/** A tab's card; found is for the ones shown as a result. */
 function renderCard(
   tab: TabInfo,
-  words: readonly string[],
-  isSelected: boolean,
+  found?: { words: readonly string[]; selected: boolean },
 ): HTMLElement {
   const title = tab.title || tab.url
   const group = groups.get(tab.groupId)
-  const details = [
-    hostOf(tab.url),
-    tab.audible && 'Playing',
-    tab.pinned && 'Pinned',
-  ].filter(Boolean)
+  // Copies look the same: their windows tell them apart. With one page's
+  // tabs shown, the site is the same on all of them.
+  const inWindow =
+    only !== null &&
+    windowIds.length > 1 &&
+    `Window ${windowIds.indexOf(tab.windowId) + 1}`
+  const site = (!inWindow || only === 'duplicates') && hostOf(tab.url)
+  const states = [tab.audible && 'Playing', tab.pinned && 'Pinned']
+  const copies = copiesButton(tab)
+  // Its button leaves less room: a long site is what can be cut off.
+  const details = (copies ? [...states, inWindow, site] : [site, ...states])
+    .filter(Boolean)
+    .join(' · ')
   const classes = [
     'card',
     isSuspended(tab) && 'suspended',
-    isSelected && 'selected',
+    found?.selected && 'selected',
+    isHighlighted(tab) && 'highlighted',
   ]
-  // Buttons side by side: a button can't hold another one.
+  // A button can't hold another one: the one that opens the tab lies over
+  // the whole card, and the small ones lie on top of it.
   return el(
     'div',
     {
@@ -252,23 +317,29 @@ function renderCard(
       'data-url': tab.url,
     },
     cardIcon(tab),
+    el('button', {
+      class: 'card-open',
+      type: 'button',
+      'aria-current': tab.active ? 'true' : undefined,
+      title: tab.url,
+      'aria-label': [title, group?.title, details].filter(Boolean).join(', '),
+    }),
     el(
-      'button',
-      {
-        class: 'card-open',
-        type: 'button',
-        'aria-current': tab.active ? 'true' : undefined,
-        title: tab.url,
-      },
+      'div',
+      { class: 'card-text' },
       el(
         'span',
-        { class: 'card-text' },
-        el('span', { class: 'card-title' }, ...highlighted(title, words)),
+        { class: 'card-title', 'aria-hidden': 'true' },
+        ...highlighted(title, found?.words ?? []),
+      ),
+      el(
+        'div',
+        { class: 'card-details' },
         el(
           'span',
-          { class: 'card-host' },
-          // While searching, the group a result is in isn't visible otherwise.
-          words.length > 0 &&
+          { class: 'card-host', 'aria-hidden': 'true' },
+          // The group a result is in isn't visible otherwise.
+          found &&
             group &&
             el(
               'span',
@@ -279,8 +350,9 @@ function renderCard(
               el('span', { class: 'dot' }),
               group.title || 'Tab group',
             ),
-          details.join(' · '),
+          details,
         ),
+        copies,
       ),
     ),
     el(
@@ -294,6 +366,101 @@ function renderCard(
       '×',
     ),
   )
+}
+
+/**
+ * On a page open more than once, how many tabs it's open in. It shows only
+ * those tabs, or all again.
+ */
+function copiesButton(tab: TabInfo): HTMLElement | null {
+  const count = copyCount(pageKey(tab))
+  if (count < 2) return null
+  return el(
+    'button',
+    {
+      class: 'copies',
+      type: 'button',
+      title: showsOnePage() ? 'Show all tabs' : 'Show only these tabs',
+    },
+    `${count} copies`,
+  )
+}
+
+/** The part of the summary that counts the duplicates, to show them. */
+function duplicatesButton(): HTMLElement {
+  return el(
+    'button',
+    {
+      class: 'show-duplicates',
+      type: 'button',
+      title: 'Show only the pages open more than once',
+    },
+    plural(duplicateIds.size, 'duplicate'),
+  )
+}
+
+/** Whether only the copies of a single page are shown. */
+function showsOnePage(): boolean {
+  return only !== null && only !== 'duplicates'
+}
+
+/** How many tabs are open on a page. */
+function copyCount(page: string | null): number {
+  return page === null ? 0 : (pages.get(page)?.length ?? 0)
+}
+
+/**
+ * Whether a card stands out now: all copies of the page pointed at, or the
+ * tabs "Close duplicate tabs" would close while that is pointed at.
+ */
+function isHighlighted(tab: TabInfo): boolean {
+  if (pointsAtClose) return duplicateIds.has(tab.id)
+  // With only one page's tabs shown, all of them would.
+  if (showsOnePage() || pointedPage === null) return false
+  return pageKey(tab) === pointedPage && copyCount(pointedPage) > 1
+}
+
+/** Highlights what belongs to the element under the pointer or the keyboard. */
+function pointAt(target: Element | null): void {
+  const card = target?.closest<HTMLElement>('.card')
+  const tab = tabs.find((t) => t.id === Number(card?.dataset.tab))
+  const page = tab ? pageKey(tab) : null
+  const atClose = !!target?.closest('#close-duplicates')
+  // Moving within a card changes nothing.
+  if (page === pointedPage && atClose === pointsAtClose) return
+  pointedPage = page
+  pointsAtClose = atClose
+  const ids = new Set(tabs.filter(isHighlighted).map((t) => t.id))
+  for (const element of document.querySelectorAll<HTMLElement>('.card'))
+    element.classList.toggle(
+      'highlighted',
+      ids.has(Number(element.dataset.tab)),
+    )
+}
+
+/** Shows only the tabs open on the same page as a card's, that one selected. */
+function showCopies(card: HTMLElement): void {
+  const tab = tabs.find((t) => t.id === Number(card.dataset.tab))
+  const page = tab ? pageKey(tab) : null
+  if (tab && page !== null) showOnly({ page }, tab)
+}
+
+/** Shows only some copies, with the focus on one of them (or the first). */
+function showOnly(copies: NonNullable<typeof only>, focused?: TabInfo): void {
+  if (only === null) scrollBefore = window.scrollY
+  only = copies
+  search.value = ''
+  showSearch()
+  window.scrollTo(0, 0)
+  const card = focused ? `.card[data-tab="${focused.id}"]` : '.card'
+  resultsElement.querySelector<HTMLElement>(`${card} .card-open`)?.focus()
+}
+
+function showAll(): void {
+  only = null
+  showSearch()
+  window.scrollTo(0, scrollBefore)
+  search.focus({ preventScroll: true })
 }
 
 /**
@@ -450,6 +617,10 @@ function say(text: string): void {
 
 document.addEventListener('click', (event) => {
   const target = event.target as Element
+  if (target.closest('.show-duplicates')) {
+    showOnly('duplicates')
+    return
+  }
   const newTab = target.closest<HTMLElement>('.new-tab')
   if (newTab) {
     void send('open-new-tab', { windowId: Number(newTab.dataset.window) })
@@ -460,13 +631,24 @@ document.addEventListener('click', (event) => {
   const toggle = target.closest('.suspend-toggle')
   if (toggle) void toggleSuspended(card, toggle)
   else if (target.closest('.close')) void closeTab(card)
-  else if (target.closest('.card-open, .card-icon'))
+  else if (target.closest('.copies')) {
+    if (showsOnePage()) showAll()
+    else showCopies(card)
+  } else if (target.closest('.card-open, .card-icon'))
     void openTab(
       Number(card.dataset.tab),
       Number(card.dataset.window),
       Number(card.dataset.index),
     )
 })
+
+document.addEventListener('mouseover', (event) =>
+  pointAt(event.target as Element),
+)
+document.addEventListener('focusin', (event) =>
+  pointAt(event.target as Element),
+)
+document.documentElement.addEventListener('mouseleave', () => pointAt(null))
 
 // Arranging by hand, like icons on a phone's home screen: the dragged one
 // takes the place of whatever the pointer moves onto, and the rest move
@@ -621,12 +803,13 @@ document.addEventListener('keydown', (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
   const sideways = event.key === 'ArrowLeft' || event.key === 'ArrowRight'
   const vertical = event.key === 'ArrowUp' || event.key === 'ArrowDown'
-  if ((!sideways && !vertical) || windowsElement.hidden) return
+  if ((!sideways && !vertical) || (windowsElement.hidden && !only)) return
   event.preventDefault() // the arrows would scroll the page
-  const stops = [...windowsElement.querySelectorAll<HTMLElement>(focusStops)]
+  const place = only ? resultsElement : windowsElement
+  const stops = [...place.querySelectorAll<HTMLElement>(focusStops)]
   const target = event.target as Element
   // From a card's small buttons, move as if from the card.
-  const from = windowsElement.contains(target)
+  const from = place.contains(target)
     ? (target.closest('.card')?.querySelector<HTMLElement>('.card-open') ??
       target.closest<HTMLElement>(focusStops))
     : null
@@ -658,6 +841,10 @@ function columnWalk(): HTMLElement[] {
     )
     const order = columnOrder(boxes)
     walk.push(...order.map((i) => stops[i]))
+  }
+  if (only) {
+    addGrid([...resultsElement.querySelectorAll<HTMLElement>('.card-open')])
+    return walk
   }
   for (const grid of windowsElement.querySelectorAll('.items')) {
     let run: HTMLElement[] = []
@@ -705,7 +892,7 @@ function setUpToggle(
 setUpToggle(oneColumn, (on) => document.body.classList.toggle('one-column', on))
 setUpToggle(reverse, (on) => (reversed = on))
 
-setUpMenu(say)
+setUpMenu(say, () => duplicateIds.size)
 
 // The saved page takes this page's place in the tab, and its button comes
 // back here. Replacing keeps the switches out of the tab's history.
@@ -718,12 +905,17 @@ resetOrder.addEventListener('click', async () => {
   await refresh()
 })
 
+byId('show-all').addEventListener('click', showAll)
+
 search.addEventListener('input', () => {
+  only = null
   selected = 0
   showSearch()
 })
 
 search.addEventListener('keydown', (event) => {
+  // The arrows go to the cards then, like in the whole overview.
+  if (only) return
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault() // keep the cursor in place
     select(selected + (event.key === 'ArrowDown' ? 1 : -1))
@@ -735,6 +927,11 @@ search.addEventListener('keydown', (event) => {
     search.value = ''
     showSearch()
   }
+})
+
+// Escape goes back from only some copies to all tabs, wherever the focus is.
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && only) showAll()
 })
 
 // Typing anywhere on the page goes into the search box.

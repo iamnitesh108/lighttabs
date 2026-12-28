@@ -50,6 +50,11 @@ export type Requests = {
     reply: { saved: number }
   }
   'close-tab': { request: { tabId: number }; reply: null }
+  /** Closes the extra copies of pages open more than once, in every window. */
+  'close-duplicates': {
+    request: Record<string, never>
+    reply: { count: number }
+  }
   'open-new-tab': { request: { windowId: number }; reply: null }
   'arrange-cards': { request: { tabIds: number[] }; reply: null }
   'arrange-items': { request: { keys: string[] }; reply: null }

@@ -12,6 +12,9 @@ export type TabInfo = {
   active: boolean
   pinned: boolean
   audible: boolean
+  incognito: boolean
+  /** When it was last the tab in front of its window (ms since 1970). */
+  lastAccessed: number
   /** Unloaded by the browser; it loads the page again when opened. */
   discarded: boolean
   /** Shows the suspended-tab page, which loads the site only when clicked. */
