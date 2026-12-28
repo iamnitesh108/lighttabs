@@ -69,7 +69,12 @@ export type Requests = {
     reply: null
   }
   'restore-tab': {
-    request: { sessionId: string; tabId: string; windowId: number }
+    request: {
+      sessionId: string
+      tabId: string
+      windowId: number
+      active: boolean
+    }
     reply: null
   }
   /** Removes tabs; the reply is what 'put-back-tabs' needs to undo it. */

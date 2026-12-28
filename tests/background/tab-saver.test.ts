@@ -125,7 +125,7 @@ describe('restoring', () => {
 
   it('restores one tab and takes it off the list', async () => {
     const { sessions, saver, session } = await saved()
-    await saver.restoreTab(session.id, session.tabs[0].id, 1)
+    await saver.restoreTab(session.id, session.tabs[0].id, 1, true)
     expect((await sessions.get(session.id))!.tabs.map((t) => t.url)).toEqual([
       'https://b.com/',
     ])

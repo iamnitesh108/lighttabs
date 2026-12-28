@@ -156,8 +156,8 @@ const handlers: Handlers = {
     await saver.restoreSession(sessionId, windowId, newWindow),
     null
   ),
-  'restore-tab': async ({ sessionId, tabId, windowId }) => (
-    await saver.restoreTab(sessionId, tabId, windowId),
+  'restore-tab': async ({ sessionId, tabId, windowId, active }) => (
+    await saver.restoreTab(sessionId, tabId, windowId, active),
     null
   ),
   'remove-tabs': ({ tabs }) => saver.removeTabs(tabs),

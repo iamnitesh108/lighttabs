@@ -192,6 +192,7 @@ export class TabSaver {
     sessionId: string,
     tabId: string,
     windowId: number,
+    active: boolean,
   ): Promise<void> {
     const settings = await this.deps.settings.get()
     const session = await this.deps.sessions.get(sessionId)
@@ -199,7 +200,7 @@ export class TabSaver {
     if (!session || !tab)
       throw new UserError('This tab is no longer in the list.')
 
-    await this.deps.browser.createTab({ url: tab.url, windowId, active: false })
+    await this.deps.browser.createTab({ url: tab.url, windowId, active })
     if (!settings.keepListsAfterRestoring && !session.locked) {
       await this.deps.sessions.update(sessionId, (s) =>
         withoutTabs(s, new Set([tabId])),

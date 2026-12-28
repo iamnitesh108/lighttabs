@@ -19,7 +19,7 @@ import { placeholderPath } from '../../core/placeholder.ts'
 import type { GroupInfo } from '../../core/sessions.ts'
 import type { TabInfo } from '../../core/tab.ts'
 import { isSuspended } from '../../core/tab.ts'
-import { matchRanges, searchScore, searchWords } from '../../core/tab-search.ts'
+import { searchScore, searchWords } from '../../core/tab-search.ts'
 import { hostOf, isSuspendableUrl } from '../../core/urls.ts'
 import { isBrave } from '../../platform/brave.ts'
 import { ChromeBrowser } from '../../platform/browser.ts'
@@ -28,7 +28,9 @@ import { send } from '../../shared/messages.ts'
 import { byId, el } from '../shared/dom.ts'
 import { faviconUrl } from '../shared/favicon.ts'
 import { groupColorValues } from '../shared/group-color.ts'
+import { highlighted } from './highlighted.ts'
 import { setUpMenu } from './menu.ts'
+import { SavedResults, savedKey } from './saved-results.ts'
 
 // Everything here happens only while this page is open: it reads the tabs
 // when it opens, and again only when a tab changes. Searching works on the
@@ -73,6 +75,8 @@ let scrollBefore = 0
 /** The tabs matching the search, best first (or one page's tabs), and the one Enter opens. */
 let results: TabInfo[] = []
 let selected = 0
+/** Saved tabs matching the search; selected goes on into them. */
+const saved = new SavedResults(() => showSearch())
 let ownTabId: number | undefined
 /** Cards shown from last to first; what's saved is always first to last. */
 let reversed = false
@@ -168,6 +172,9 @@ function focusedSelectors(): string[] {
   const focused = document.activeElement
   if (!(focused instanceof HTMLElement)) return []
   // A tab can have a card in both places, one of them hidden.
+  const savedCard = focused.closest<HTMLElement>('[data-saved]')
+  if (savedCard)
+    return [`[data-saved="${CSS.escape(savedCard.dataset.saved!)}"] .card-open`]
   const place = [windowsElement, resultsElement].find((p) =>
     p.contains(focused),
   )
@@ -188,16 +195,17 @@ function focusedSelectors(): string[] {
 
 /**
  * Shows everything grouped, or only some tabs: while searching the matches,
- * best first, or the tabs open on one page.
+ * best first, or the tabs open on one page. The selection stays on the same
+ * tab, unless the search is a new one: then the best match is selected.
  */
-function showSearch(): void {
+function showSearch(isNew = false): void {
   const words = searchWords(search.value)
   const copies = copiesToShow()
   // Down to one tab of each page, there's nothing left to compare.
   if (copies.length === 0) only = null
   const searching = words.length > 0
   const filtered = searching || only !== null
-  const previous = results[selected]?.id
+  const previous = isNew ? undefined : resultKeys()[selected]
   results = searching
     ? tabs
         .map((tab) => ({ tab, score: searchScore(tab, words) }))
@@ -205,11 +213,9 @@ function showSearch(): void {
         .toSorted((a, b) => b.score - a.score) // stable: ties keep tab order
         .map((r) => r.tab)
     : copies.flat()
-  // Keep the selection on the same tab when the list is redrawn.
-  selected = Math.max(
-    0,
-    results.findIndex((t) => t.id === previous),
-  )
+  keepingFocus(() => saved.search(words, new Set(results.map((t) => t.url))))
+  selected =
+    previous === undefined ? 0 : Math.max(0, resultKeys().indexOf(previous))
 
   byId('copies-bar').hidden = only === null
   byId('copies-text').textContent =
@@ -219,9 +225,9 @@ function showSearch(): void {
   if (filtered) {
     keepingFocus(() =>
       resultsElement.replaceChildren(
-        ...results.map((tab, i) =>
+        ...results.map((tab) =>
           // Without a search, the focus is on the cards themselves.
-          renderCard(tab, { words, selected: searching && i === selected }),
+          renderCard(tab, words),
         ),
       ),
     )
@@ -230,9 +236,17 @@ function showSearch(): void {
     for (const i of firsts)
       resultsElement.children[i].classList.add('starts-row')
   }
-  const empty = searching ? results.length === 0 : tabs.length === 0
+  if (searching) markSelected()
+  const empty = searching
+    ? resultKeys().length === 0 && !saved.pending
+    : tabs.length === 0
   emptyElement.hidden = !empty
   emptyElement.textContent = searching ? 'No tabs match.' : 'No other tabs.'
+}
+
+/** What tells the results apart: the open tabs, then the saved ones. */
+function resultKeys(): (number | string)[] {
+  return [...results.map((t) => t.id), ...saved.matches.map(savedKey)]
 }
 
 /** The tabs to show on their own, page by page; only pages with copies. */
@@ -298,11 +312,8 @@ function movableCard(tab: TabInfo, key?: string): HTMLElement {
   return card
 }
 
-/** A tab's card; found is for the ones shown as a result. */
-function renderCard(
-  tab: TabInfo,
-  found?: { words: readonly string[]; selected: boolean },
-): HTMLElement {
+/** A tab's card; the words searched are given for the ones shown as a result. */
+function renderCard(tab: TabInfo, words?: readonly string[]): HTMLElement {
   const title = tab.title || tab.url
   const group = groups.get(tab.groupId)
   // Copies look the same: their windows tell them apart. With one page's
@@ -322,7 +333,6 @@ function renderCard(
   const classes = [
     'card',
     isSuspended(tab) && 'suspended',
-    found?.selected && 'selected',
     isHighlighted(tab) && 'highlighted',
   ]
   // A button can't hold another one: the one that opens the tab lies over
@@ -352,7 +362,7 @@ function renderCard(
       el(
         'span',
         { class: 'card-title', 'aria-hidden': 'true' },
-        ...highlighted(title, found?.words ?? []),
+        ...highlighted(title, words ?? []),
       ),
       el(
         'div',
@@ -361,7 +371,7 @@ function renderCard(
           'span',
           { class: 'card-host', 'aria-hidden': 'true' },
           // The group a result is in isn't visible otherwise.
-          found &&
+          words &&
             group &&
             el(
               'span',
@@ -534,28 +544,36 @@ function soundButton(tab: TabInfo): HTMLElement | null {
   return button
 }
 
-/** The text with the searched words marked. */
-function highlighted(text: string, words: readonly string[]): Node[] {
-  const nodes: Node[] = []
-  let at = 0
-  for (const [start, end] of matchRanges(text, words)) {
-    nodes.push(
-      document.createTextNode(text.slice(at, start)),
-      el('mark', {}, text.slice(start, end)),
-    )
-    at = end
-  }
-  nodes.push(document.createTextNode(text.slice(at)))
-  return nodes
+function select(index: number): void {
+  const count = resultKeys().length
+  if (count === 0) return
+  selected = (index + count) % count
+  markSelected()?.scrollIntoView({ block: 'nearest' })
 }
 
-function select(index: number): void {
-  if (results.length === 0) return
-  selected = (index + results.length) % results.length
-  const cards = resultsElement.children
-  for (let i = 0; i < cards.length; i++)
-    cards[i].classList.toggle('selected', i === selected)
-  cards[selected]?.scrollIntoView({ block: 'nearest' })
+/** Outlines the card Enter opens, and returns it. */
+function markSelected(): Element | undefined {
+  const cards = document.querySelectorAll('#results .card, #saved-cards .card')
+  for (const [i, card] of cards.entries())
+    card.classList.toggle('selected', i === selected)
+  return cards[selected]
+}
+
+/** Opens a saved tab and switches to it. Like on the saved page, it leaves its list. */
+async function openSaved(key: string | undefined): Promise<void> {
+  const match = saved.matches.find((m) => savedKey(m) === key)
+  const windowId = (await chrome.windows.getCurrent()).id
+  if (!match || windowId === undefined) return
+  try {
+    await send('restore-tab', {
+      sessionId: match.list.id,
+      tabId: match.tab.id,
+      windowId,
+      active: true,
+    })
+  } catch (error) {
+    say((error as Error).message)
+  }
 }
 
 async function groupsOf(
@@ -667,6 +685,10 @@ document.addEventListener('click', (event) => {
   }
   const card = target.closest<HTMLElement>('.card')
   if (!card) return
+  if (card.dataset.saved !== undefined) {
+    void openSaved(card.dataset.saved)
+    return
+  }
   const toggle = target.closest('.suspend-toggle')
   const sound = target.closest('.sound')
   if (toggle) void toggleSuspended(card, toggle)
@@ -953,10 +975,15 @@ resetOrder.addEventListener('click', async () => {
 
 byId('show-all').addEventListener('click', showAll)
 
+byId('more-saved').addEventListener('click', () =>
+  location.replace(
+    `../saved/saved.html?search=${encodeURIComponent(search.value)}`,
+  ),
+)
+
 search.addEventListener('input', () => {
   only = null
-  selected = 0
-  showSearch()
+  showSearch(true)
 })
 
 search.addEventListener('keydown', (event) => {
@@ -968,6 +995,7 @@ search.addEventListener('keydown', (event) => {
   } else if (event.key === 'Enter') {
     const tab = results[selected]
     if (tab) void openTab(tab.id, tab.windowId, tab.index)
+    else void openSaved(resultKeys()[selected]?.toString())
   } else if (event.key === 'Escape' && search.value) {
     event.preventDefault()
     search.value = ''

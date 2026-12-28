@@ -8,6 +8,15 @@
   margin-top: var(--space-6);
 }
 
+/* Without open matches, it starts where they would. */
+.cards:not(:empty) + .saved-results {
+  margin-top: var(--space-6);
+}
+
+#more-saved {
+  margin-top: var(--space-3);
+}
+
 .window-title {
   margin-bottom: var(--space-2);
   font-size: 13px;

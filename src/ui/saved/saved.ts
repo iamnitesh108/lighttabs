@@ -240,7 +240,9 @@ listsElement.addEventListener('click', (event) => {
       )
         return
       event.preventDefault()
-      void act(() => send('restore-tab', { sessionId, tabId, windowId }))
+      void act(() =>
+        send('restore-tab', { sessionId, tabId, windowId, active: false }),
+      )
       break
     }
     case 'remove': {
@@ -401,6 +403,8 @@ function say(text: string, isError = false): void {
 }
 
 async function main(): Promise<void> {
+  // A search that began in the overview goes on here.
+  search.value = new URLSearchParams(location.search).get('search') ?? ''
   windowId = (await chrome.windows.getCurrent()).id ?? windowId
   const shortcut = (await chrome.commands.getAll()).find(
     (c) => c.name === 'save-window',

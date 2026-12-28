@@ -35,7 +35,7 @@ Works in Brave, Chrome, Edge and other Chromium browsers (version 121 or newer).
 
 **Overview of all tabs**
 
-- Every open tab as a card, grouped by window and tab group, with a search box: type to filter, Enter to switch to the first match, Escape to clear.
+- Every open tab as a card, grouped by window and tab group, with a search box: type to filter, Enter to switch to the first match, Escape to clear. Matching saved tabs show below the open ones; opening one takes it off its list, like on the saved tabs page.
 - Click a card to switch to that tab, or its × to close the tab. From the keyboard, the arrow keys move between cards and Enter opens the tab.
 - Click the LightTabs icon in the toolbar (or press Alt+Shift+L) to open it, and again to go back to the tab you came from. Each window gets its own overview, all showing every tab.
 - The menu (three dots) suspends, unsuspends or saves the whole window, saves all windows, and opens the settings. It also has the options of the tab you came from: save it, never suspend its site, or keep it loaded for now.
