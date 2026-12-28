@@ -22,7 +22,12 @@ export class SessionValue<T> {
     return chrome.storage.session.set({ [this.key]: value })
   }
 
+  /** Nothing is written when change returns the value it was given. */
   update(change: (value: T | undefined) => T): Promise<void> {
-    return this.queue.run(async () => this.set(change(await this.get())))
+    return this.queue.run(async () => {
+      const value = await this.get()
+      const next = change(value)
+      if (next !== value) await this.set(next)
+    })
   }
 }
