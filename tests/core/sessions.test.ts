@@ -7,6 +7,7 @@ import {
   withoutTabs,
   withTabsBack,
   withTabsFrom,
+  withTabsReordered,
 } from '../../src/core/sessions.ts'
 
 let counter = 0
@@ -176,6 +177,7 @@ describe('withTabsFrom', () => {
       target,
       source,
       new Set(tabIds),
+      null,
       makeId,
     )
     expect(session.tabs.slice(1).map((t) => t.id)).toEqual(addedIds)
@@ -190,5 +192,41 @@ describe('withTabsFrom', () => {
 
   it('leaves a group behind if some of its tabs stay', () => {
     expect(titles([a])).toEqual(['D', 'A'])
+  })
+})
+
+describe('withTabsReordered', () => {
+  const work = {
+    key: 1,
+    title: 'Work',
+    color: 'blue',
+    collapsed: false,
+  } as const
+  const list = save(
+    { url: 'https://a.com', title: 'A' },
+    { url: 'https://b.com', title: 'B' },
+    { url: 'https://x.com', title: 'X', group: work },
+    { url: 'https://y.com', title: 'Y', group: work },
+    { url: 'https://c.com', title: 'C' },
+  )
+  const id = (title: string) => list.tabs.find((t) => t.title === title)!.id
+
+  it.each([
+    ['A', 'after', 'B', 'B A [X] [Y] C'],
+    ['C', 'before', 'A', 'C A B [X] [Y]'],
+    ['A', 'after', 'C', 'B [X] [Y] C A'],
+    // Into the group, within it, at its edge, and out of it.
+    ['A', 'after', 'X', 'B [X] [A] [Y] C'],
+    ['Y', 'before', 'X', 'A B [Y] [X] C'],
+    ['A', 'before', 'X', 'B A [X] [Y] C'],
+    ['X', 'after', 'A', 'A X B [Y] C'],
+  ])('moves %s %s %s: %s', (moved, side, beside, expected) => {
+    const place = { tabId: id(beside), after: side === 'after' }
+    const after = withTabsReordered(list, new Set([id(moved)]), place)
+    expect(
+      tabsWithGroups(after)
+        .map(({ tab, group }) => (group ? `[${tab.title}]` : tab.title))
+        .join(' '),
+    ).toBe(expected)
   })
 })

@@ -185,7 +185,7 @@ describe('moving saved tabs', () => {
   it('moves them to the end of the other list, and back', async () => {
     const { sessions, saver, before } = await threeLists()
     const [ab, c] = before
-    const moved = await saver.moveTabs(ab.id, [ab.tabs[0].id], c.id)
+    const moved = await saver.moveTabs(ab.id, [ab.tabs[0].id], c.id, null)
     expect(urls(await sessions.list())).toEqual([
       ['https://b.com/'],
       ['https://c.com/', 'https://a.com/'],
@@ -195,11 +195,34 @@ describe('moving saved tabs', () => {
     expect(await sessions.list()).toEqual(before)
   })
 
+  it('moves them beside a tab, in another list or their own, and back', async () => {
+    const { sessions, saver, before } = await threeLists()
+    const [ab, c] = before
+    const [a, b] = ab.tabs.map((t) => t.id)
+    const beforeC = { tabId: c.tabs[0].id, after: false }
+    const first = await saver.moveTabs(ab.id, [a], c.id, beforeC)
+    expect(urls(await sessions.list())[1]).toEqual([
+      'https://a.com/',
+      'https://c.com/',
+    ])
+    await saver.moveBack(first)
+    const second = await saver.moveTabs(ab.id, [a], ab.id, {
+      tabId: b,
+      after: true,
+    })
+    expect(urls(await sessions.list())[0]).toEqual([
+      'https://b.com/',
+      'https://a.com/',
+    ])
+    await saver.moveBack(second)
+    expect(await sessions.list()).toEqual(before)
+  })
+
   it('merges a whole list, which goes, into a locked one, and back', async () => {
     const { sessions, saver, before } = await threeLists()
     const [ab, , d] = before
     const ids = ab.tabs.map((t) => t.id)
-    const moved = await saver.moveTabs(ab.id, ids, d.id)
+    const moved = await saver.moveTabs(ab.id, ids, d.id, null)
     expect(urls(await sessions.list())).toEqual([
       ['https://c.com/'],
       ['https://d.com/', 'https://a.com/', 'https://b.com/'],
@@ -213,11 +236,11 @@ describe('moving saved tabs', () => {
   it('changes nothing if the list is locked or the other one is gone', async () => {
     const { sessions, saver, before } = await threeLists()
     const [ab, c, d] = before
-    await expect(saver.moveTabs(d.id, [d.tabs[0].id], c.id)).rejects.toThrow(
-      'Unlock',
-    )
     await expect(
-      saver.moveTabs(ab.id, [ab.tabs[0].id], 'gone'),
+      saver.moveTabs(d.id, [d.tabs[0].id], c.id, null),
+    ).rejects.toThrow('Unlock')
+    await expect(
+      saver.moveTabs(ab.id, [ab.tabs[0].id], 'gone', null),
     ).rejects.toThrow('no longer exists')
     expect(await sessions.list()).toEqual(before)
   })

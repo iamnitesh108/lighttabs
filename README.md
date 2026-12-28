@@ -26,7 +26,7 @@ Works in Brave, Chrome, Edge and other Chromium browsers (version 121 or newer).
 - Open a single saved tab, rename lists, lock the ones you want to keep, search everything you've saved.
 - **Find duplicates** on the saved tabs page shows which pages you saved more than once, right in your lists. Click **3 copies** on a tab to highlight them all, go through them with the arrow keys, and remove the ones you don't need. **Undo** puts back what you removed.
 - The group icon next to the search box shows the tabs of all lists by site, with similar addresses next to each other.
-- Drag a saved tab onto another list to move it there, or choose **Merge into…** to put a whole list into another one. Both can be undone.
+- Drag a saved tab to change its place in its list or to move it to another one, or choose **Merge into…** to put a whole list into another one. Both can be undone.
 - Import from a OneTab export (paste it into a text file), and export as a backup file or as plain text.
 - Optionally, once a day, save and close suspended tabs you haven't opened for a few days, so they use no memory at all.
 

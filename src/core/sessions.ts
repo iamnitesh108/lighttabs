@@ -138,14 +138,18 @@ export type MovedTabs = {
   addedIds: string[]
 }
 
+/** Where moved tabs go: beside a tab of the list, or null for its end. */
+export type Place = { tabId: string; after: boolean } | null
+
 /**
- * The list with copies of another list's tabs at its end. They get new ids.
- * A tab group comes along if all its tabs do.
+ * The list with copies of another list's tabs. They get new ids. A tab group
+ * comes along if all its tabs do.
  */
 export function withTabsFrom(
   session: SavedSession,
   source: SavedSession,
   tabIds: ReadonlySet<string>,
+  place: Place,
   makeId: () => string,
 ): { session: SavedSession; addedIds: string[] } {
   const staying = new Set(
@@ -163,11 +167,49 @@ export function withTabsFrom(
   return {
     session: withTabsAndGroups(
       session,
-      [...session.tabs, ...added],
+      withTabsAt(session.tabs, added, place),
       [...(session.groups ?? []), ...groups.map((g) => g.group)],
     ),
     addedIds: added.map((t) => t.id),
   }
+}
+
+/** The list with some of its tabs moved to another place in it. */
+export function withTabsReordered(
+  session: SavedSession,
+  tabIds: ReadonlySet<string>,
+  place: Place,
+): SavedSession {
+  const moved = session.tabs.filter((t) => tabIds.has(t.id))
+  const others = session.tabs.filter((t) => !tabIds.has(t.id))
+  return withTabsAndGroups(
+    session,
+    withTabsAt(others, moved, place),
+    session.groups ?? [],
+  )
+}
+
+/**
+ * Puts tabs in their place among others, keeping each group's tabs together:
+ * between two tabs of a group they join it, and away from the rest of their
+ * own group they leave it.
+ */
+function withTabsAt(
+  others: readonly SavedTab[],
+  moved: readonly SavedTab[],
+  place: Place,
+): SavedTab[] {
+  const beside = others.findIndex((t) => t.id === place?.tabId)
+  const at = beside < 0 ? others.length : beside + (place?.after ? 1 : 0)
+  const before = others[at - 1]?.group
+  const after = others[at]?.group
+  const placed = moved.map(({ group: own, ...tab }): SavedTab => {
+    const staysInOwn =
+      own === before || own === after || !others.some((t) => t.group === own)
+    const group = before && before === after ? before : staysInOwn && own
+    return { ...tab, ...(group && { group }) }
+  })
+  return [...others.slice(0, at), ...placed, ...others.slice(at)]
 }
 
 /** The list with these tabs, and those of the groups that have any. */

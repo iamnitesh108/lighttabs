@@ -32,6 +32,15 @@
   outline-offset: 1px;
 }
 
+/* The line a dragged tab would go to. */
+.tab.drop-before {
+  box-shadow: inset 0 2px var(--accent);
+}
+
+.tab.drop-after {
+  box-shadow: inset 0 -2px var(--accent);
+}
+
 /* Nothing to merge with. */
 .only-one [data-action='merge'] {
   display: none;

@@ -1,5 +1,10 @@
 import { formatSavedAt, plural, startOfDay } from '../../core/format.ts'
-import type { SavedGroup, SavedSession, SavedTab } from '../../core/sessions.ts'
+import type {
+  Place,
+  SavedGroup,
+  SavedSession,
+  SavedTab,
+} from '../../core/sessions.ts'
 import {
   countTabs,
   searchSessions,
@@ -349,13 +354,20 @@ function removeTabs(tabs: readonly ListedTab[]): Promise<void> {
   })
 }
 
-/** Moves tabs to another list, and offers to undo it. */
-function moveTabs(from: string, tabIds: string[], to: string): Promise<void> {
+/** Moves tabs to another list or within theirs, and offers to undo it. */
+function moveTabs(
+  from: string,
+  tabIds: string[],
+  to: string,
+  place: Place,
+): Promise<void> {
   return act(async () => {
-    const moved = await send('move-tabs', { from, tabIds, to })
+    const moved = await send('move-tabs', { from, tabIds, to, place })
     const list = sessions.find((s) => s.id === to)
     offerUndo(
-      `Moved ${plural(moved.addedIds.length, 'tab')} to ${list ? nameOf(list) : 'the list'}.`,
+      from === to
+        ? `Moved ${plural(tabIds.length, 'tab')}.`
+        : `Moved ${plural(tabIds.length, 'tab')} to ${list ? nameOf(list) : 'the list'}.`,
       () => send('move-tabs-back', { moved }),
     )
   })
@@ -365,7 +377,7 @@ async function mergeList(list: SavedSession): Promise<void> {
   const others = sessions.filter((s) => s.id !== list.id)
   const to = await askMergeTarget(list, others, nameOf)
   const tabIds = list.tabs.map((t) => t.id)
-  if (to) await moveTabs(list.id, tabIds, to)
+  if (to) await moveTabs(list.id, tabIds, to, null)
 }
 
 function nameOf(list: SavedSession): string {
@@ -389,10 +401,7 @@ byId('undo').addEventListener('click', () => {
   })
 })
 
-setUpTabDrag(
-  listsElement,
-  (from, tabIds, to) => void moveTabs(from, tabIds, to),
-)
+setUpTabDrag(listsElement, (...move) => void moveTabs(...move))
 
 setUpToggle(byId('group-by-site'), 'saved', (on) => (bySite = on))
 byId('group-by-site').addEventListener('click', render)

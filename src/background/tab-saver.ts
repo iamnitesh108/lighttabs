@@ -3,6 +3,7 @@ import { plural } from '../core/format.ts'
 import type {
   GroupInfo,
   MovedTabs,
+  Place,
   RemovedTabs,
   SavedSession,
   TabToSave,
@@ -13,6 +14,7 @@ import {
   withoutTabs,
   withTabsBack,
   withTabsFrom,
+  withTabsReordered,
 } from '../core/sessions.ts'
 import type { TabInfo } from '../core/tab.ts'
 import { parseImport } from '../core/transfer.ts'
@@ -242,22 +244,31 @@ export class TabSaver {
   }
 
   /**
-   * Moves tabs to the end of another list. They're added there before
-   * they're removed here, so an error in between can't lose them.
+   * Moves tabs to a place in another list, or in their own. They're added
+   * there before they're removed here, so an error in between can't lose them.
    */
   async moveTabs(
     from: string,
     tabIds: readonly string[],
     to: string,
+    place: Place,
   ): Promise<MovedTabs> {
     const { sessions, makeId } = this.deps
     const source = await sessions.get(from)
     if (!source) throw new UserError('That list no longer exists.')
+    if (from === to) {
+      await sessions.update(to, (list) =>
+        withTabsReordered(list, new Set(tabIds), place),
+      )
+      // Putting them back into the list as it was restores the order.
+      const removed = [{ list: source, tabIds: [...tabIds] }]
+      return { removed, to, addedIds: [] }
+    }
     if (source.locked)
       throw new UserError('Unlock the list to move tabs out of it.')
     let addedIds: string[] = []
     const target = await sessions.update(to, (list) => {
-      const added = withTabsFrom(list, source, new Set(tabIds), makeId)
+      const added = withTabsFrom(list, source, new Set(tabIds), place, makeId)
       addedIds = added.addedIds
       return added.session
     })

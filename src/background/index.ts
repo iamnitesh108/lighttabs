@@ -162,7 +162,8 @@ const handlers: Handlers = {
   ),
   'remove-tabs': ({ tabs }) => saver.removeTabs(tabs),
   'put-back-tabs': async ({ removed }) => (await saver.putBack(removed), null),
-  'move-tabs': ({ from, tabIds, to }) => saver.moveTabs(from, tabIds, to),
+  'move-tabs': ({ from, tabIds, to, place }) =>
+    saver.moveTabs(from, tabIds, to, place),
   'move-tabs-back': async ({ moved }) => (await saver.moveBack(moved), null),
   'delete-session': async ({ sessionId }) => (
     await saver.deleteSession(sessionId),
