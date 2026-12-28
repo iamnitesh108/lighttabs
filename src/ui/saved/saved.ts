@@ -68,22 +68,7 @@ function render(): void {
       el('p', { class: 'muted' }, 'No saved tabs match your search.'),
     )
   }
-  showOnly(sections)
-}
-
-/**
- * Like replaceChildren, but what's already in place isn't touched: it keeps
- * its layout, so the page doesn't jump.
- */
-function showOnly(sections: readonly HTMLElement[]): void {
-  const kept = new Set<Element>(sections)
-  for (const child of listsElement.querySelectorAll(':scope > *'))
-    if (!kept.has(child)) child.remove()
-  let place = listsElement.firstElementChild
-  for (const section of sections) {
-    if (section === place) place = place.nextElementSibling
-    else listsElement.insertBefore(section, place)
-  }
+  listsElement.replaceChildren(...sections)
 }
 
 function renderSession(session: SavedSession, now: number): HTMLElement {

@@ -32,10 +32,7 @@ export class TabContainers {
   }
 
   tabClosed(tabId: number): Promise<void> {
-    // Most tabs were never suspended: then nothing changes.
-    return this.ids.update((all = {}) =>
-      all[tabId] ? without(all, tabId) : all,
-    )
+    return this.ids.update((all) => without(all, tabId))
   }
 
   /** The browser gave a tab a new id (it was suspended). */
@@ -46,7 +43,7 @@ export class TabContainers {
   }
 }
 
-function without(all: ContainerIds, tabId: number): ContainerIds {
-  const { [tabId]: _removed, ...rest } = all
+function without(all: ContainerIds | undefined, tabId: number): ContainerIds {
+  const { [tabId]: _removed, ...rest } = all ?? {}
   return rest
 }
