@@ -58,14 +58,13 @@ export class SessionStore {
     return this.queue.run(() => chrome.storage.local.remove(prefix + id))
   }
 
-  /** Calls listener after any list changes (added, edited, deleted). */
-  onChange(listener: () => void): void {
-    chrome.storage.onChanged.addListener((changes, area) => {
-      if (
-        area === 'local' &&
-        Object.keys(changes).some((k) => k.startsWith(prefix))
-      )
-        listener()
+  /** Calls listener with the ids of lists that changed (added, edited, deleted). */
+  onChange(listener: (ids: ReadonlySet<string>) => void): void {
+    chrome.storage.local.onChanged.addListener((changes) => {
+      const ids = Object.keys(changes)
+        .filter((k) => k.startsWith(prefix))
+        .map((k) => k.slice(prefix.length))
+      if (ids.length > 0) listener(new Set(ids))
     })
   }
 }

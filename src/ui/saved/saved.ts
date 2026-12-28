@@ -1,4 +1,4 @@
-import { formatSavedAt, plural } from '../../core/format.ts'
+import { formatSavedAt, plural, startOfDay } from '../../core/format.ts'
 import type { SavedGroup, SavedSession, SavedTab } from '../../core/sessions.ts'
 import {
   countTabs,
@@ -22,9 +22,24 @@ let sessions: SavedSession[] = []
 let windowId: number = chrome.windows.WINDOW_ID_CURRENT
 /** While a list is being renamed, live updates wait, so the input isn't replaced. */
 let editing = false
+/** The day the lists were drawn, as their names say "Today" and "Yesterday". */
+let drawnOn = 0
+
+/** What each list was last drawn as, to redraw only the lists that change. */
+let drawn = new WeakMap<SavedSession, HTMLElement>()
 
 async function load(): Promise<void> {
   sessions = sortSessions(await store.list())
+  if (!editing) render()
+}
+
+/** Reads the changed lists again; the others stay the same objects. */
+async function reload(ids: ReadonlySet<string>): Promise<void> {
+  const changed = await Promise.all([...ids].map((id) => store.get(id)))
+  sessions = sortSessions([
+    ...sessions.filter((s) => !ids.has(s.id)),
+    ...changed.filter((s) => s !== null),
+  ])
   if (!editing) render()
 }
 
@@ -38,15 +53,37 @@ function render(): void {
   byId('export').toggleAttribute('disabled', sessions.length === 0)
 
   const shown = searchSessions(sessions, search.value)
-  const fragment = document.createDocumentFragment()
   const now = Date.now()
-  for (const session of shown) fragment.append(renderSession(session, now))
+  if (startOfDay(now) !== drawnOn) {
+    drawn = new WeakMap() // "Today" in the names is now "Yesterday"
+    drawnOn = startOfDay(now)
+  }
+  const sections = shown.map((session) => {
+    const section = drawn.get(session) ?? renderSession(session, now)
+    drawn.set(session, section)
+    return section
+  })
   if (sessions.length > 0 && shown.length === 0) {
-    fragment.append(
+    sections.push(
       el('p', { class: 'muted' }, 'No saved tabs match your search.'),
     )
   }
-  listsElement.replaceChildren(fragment)
+  showOnly(sections)
+}
+
+/**
+ * Like replaceChildren, but what's already in place isn't touched: it keeps
+ * its layout, so the page doesn't jump.
+ */
+function showOnly(sections: readonly HTMLElement[]): void {
+  const kept = new Set<Element>(sections)
+  for (const child of listsElement.querySelectorAll(':scope > *'))
+    if (!kept.has(child)) child.remove()
+  let place = listsElement.firstElementChild
+  for (const section of sections) {
+    if (section === place) place = place.nextElementSibling
+    else listsElement.insertBefore(section, place)
+  }
 }
 
 function renderSession(session: SavedSession, now: number): HTMLElement {
@@ -259,6 +296,7 @@ function startRename(section: HTMLElement, session: SavedSession): void {
     if (done) return
     done = true
     editing = false
+    drawn.delete(session) // it still holds the input
     if (save && input.value.trim() !== session.name) {
       await act(() =>
         send('rename-session', { sessionId: session.id, name: input.value }),
@@ -338,7 +376,7 @@ async function main(): Promise<void> {
     (c) => c.name === 'save-window',
   )?.shortcut
   if (shortcut) byId('save-shortcut').textContent = shortcut
-  store.onChange(() => void load())
+  store.onChange((ids) => void reload(ids))
   await load()
 }
 

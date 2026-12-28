@@ -45,7 +45,7 @@ export function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`
 }
 
-function startOfDay(time: number): number {
+export function startOfDay(time: number): number {
   const d = new Date(time)
   d.setHours(0, 0, 0, 0)
   return d.getTime()
