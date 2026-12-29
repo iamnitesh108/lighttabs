@@ -5,8 +5,8 @@ import type { SavedSession } from '../../core/sessions.ts'
 import { hostOf } from '../../core/urls.ts'
 import { SessionStore } from '../../platform/session-store.ts'
 import { byId, el } from '../shared/dom.ts'
-import { faviconUrl } from '../shared/favicon.ts'
-import { highlighted } from './highlighted.ts'
+import { OtherResults } from '../shared/other-results.ts'
+import { tabLink } from '../shared/tab-link.ts'
 
 /** More than this is quicker to look through on the saved page. */
 const mostShown = 24
@@ -20,16 +20,17 @@ export class SavedResults {
   matches: SavedMatch[] = []
 
   private readonly store = new SessionStore()
-  private readonly section = byId('saved-results')
-  private readonly cards = byId('saved-cards')
+  private readonly others: OtherResults
+  private readonly rows = byId('saved-rows')
   private readonly more = byId('more-saved')
   private lists: SavedSession[] | null = null
   private reading = false
-  private readonly onRead: () => void
+  private readonly searchAgain: () => void
 
-  /** onRead is called when the lists were read, to search again. */
-  constructor(onRead: () => void) {
-    this.onRead = onRead
+  /** searchAgain is called when the lists were read or turned on or off. */
+  constructor(searchAgain: () => void) {
+    this.searchAgain = searchAgain
+    this.others = new OtherResults(searchAgain)
     this.store.onChange(() => {
       if (this.lists || this.reading) void this.read()
     })
@@ -42,14 +43,15 @@ export class SavedResults {
 
   /** Shows the matches, but for pages already found open. No words: nothing. */
   search(words: readonly string[], open: ReadonlySet<string>): void {
-    if (words.length === 0) this.lists = null
+    const searching = words.length > 0
+    if (!searching || !this.others.on) this.lists = null
     else if (!this.lists && !this.reading) void this.read()
     const all = this.lists ? searchSavedTabs(this.lists, words, open) : []
     this.matches = all.slice(0, mostShown)
-    this.section.hidden = all.length === 0
+    this.others.show(all.length)
     this.more.hidden = all.length <= mostShown
     const now = Date.now()
-    this.cards.replaceChildren(
+    this.rows.replaceChildren(
       ...this.matches.map((match) => renderMatch(match, words, now)),
     )
   }
@@ -61,11 +63,11 @@ export class SavedResults {
     } finally {
       this.reading = false
     }
-    this.onRead()
+    this.searchAgain()
   }
 }
 
-/** What tells a saved tab's card from all others. */
+/** What tells a saved tab's row from all others. */
 export function savedKey({ list, tab }: SavedMatch): string {
   return `${list.id} ${tab.id}`
 }
@@ -77,42 +79,14 @@ function renderMatch(
 ): HTMLElement {
   const { list, tab } = match
   const listName = list.name || formatSavedAt(list.createdAt, now)
-  const details = [hostOf(tab.url) || tab.url, listName].join(' · ')
   return el(
-    'div',
-    { class: 'card', 'data-saved': savedKey(match) },
+    'li',
+    { class: 'tab', 'data-saved': savedKey(match) },
+    tabLink(tab, words),
     el(
       'span',
-      { class: 'card-icon' },
-      el('img', {
-        class: 'favicon',
-        src: faviconUrl(tab.url, 32),
-        alt: '',
-        width: 24,
-        height: 24,
-        loading: 'lazy',
-        decoding: 'async',
-      }),
-    ),
-    el('button', {
-      class: 'card-open',
-      type: 'button',
-      title: tab.url,
-      'aria-label': `${tab.title}, ${details}, saved`,
-    }),
-    el(
-      'div',
-      { class: 'card-text' },
-      el(
-        'span',
-        { class: 'card-title', 'aria-hidden': 'true' },
-        ...highlighted(tab.title, words),
-      ),
-      el(
-        'div',
-        { class: 'card-details' },
-        el('span', { class: 'card-host', 'aria-hidden': 'true' }, details),
-      ),
+      { class: 'tab-host' },
+      [hostOf(tab.url), listName].filter(Boolean).join(' · '),
     ),
   )
 }

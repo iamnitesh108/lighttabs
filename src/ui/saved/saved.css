@@ -16,16 +16,6 @@
   color: var(--danger);
 }
 
-.list {
-  margin-bottom: var(--space-6);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  /* Lists out of view aren't laid out until you scroll near them. The height
-     is a guess for the scrollbar, replaced by the real one once shown. */
-  content-visibility: auto;
-  contain-intrinsic-height: auto 600px;
-}
-
 /* The list a dragged tab would go to. */
 .list.drop-target {
   outline: 2px solid var(--accent);
@@ -78,76 +68,8 @@
   gap: var(--space-1);
 }
 
-.link-button {
-  min-height: 28px;
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.link-button:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
 .link-button.danger:hover {
   color: var(--danger);
-}
-
-.tabs {
-  margin: 0;
-  padding: var(--space-1) 0;
-  list-style: none;
-}
-
-.tab {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-2) 0 var(--space-4);
-}
-
-.tab:hover {
-  background: var(--surface-hover);
-}
-
-.tab-link {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-  min-height: 32px;
-  text-decoration: none;
-}
-
-.tab-link:hover .tab-title {
-  text-decoration: underline;
-}
-
-.favicon {
-  flex-shrink: 0;
-  width: 16px;
-  height: 16px;
-}
-
-.tab-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tab-host {
-  flex-shrink: 0;
-  max-width: 30%;
-  overflow: hidden;
-  font-size: 12px;
-  color: var(--text-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .tab:not(:hover, :focus-within, .copy) .close {

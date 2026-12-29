@@ -71,7 +71,8 @@
   height: 32px;
 }
 
-#group-by-site[aria-pressed='true'] {
+#group-by-site[aria-pressed='true'],
+#search-everywhere[aria-pressed='true'] {
   color: var(--accent);
 }
 
@@ -100,4 +101,206 @@
   height: 8px;
   border-radius: 50%;
   background: var(--group-color);
+}
+
+.window-title {
+  margin-bottom: var(--space-2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-2);
+}
+
+.card {
+  display: grid;
+  position: relative;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  /* Cards out of view aren't laid out until you scroll near them: with
+     hundreds of tabs, searching is twice as fast. The height keeps the page
+     from moving when they are. */
+  content-visibility: auto;
+  min-height: 64px;
+}
+
+.card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+/* Over the whole card, with the small buttons on top. */
+.card-open {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+
+/* The whole card is outlined, its small buttons inside: the card is what you moved to. */
+.card:has(.card-open:focus-visible),
+#results .card:has(.card-open:focus) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.card-open:focus-visible {
+  outline: none;
+}
+
+/* Bigger than the icon in it, to be easy to hit. */
+.suspend-toggle,
+.card-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+
+.card-text {
+  display: grid;
+  min-width: 0;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-2);
+}
+
+.card-title,
+.card-host {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-title {
+  font-weight: 500;
+}
+
+.card-details {
+  display: flex;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Suspended tabs look faded, like in the tab bar. */
+.card.suspended .favicon {
+  opacity: 0.5;
+}
+
+.card.suspended .card-title {
+  color: var(--text-muted);
+}
+
+mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: inherit;
+}
+
+.list {
+  margin-bottom: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  /* Lists out of view aren't laid out until you scroll near them. The height
+     is a guess for the scrollbar, replaced by the real one once shown. */
+  content-visibility: auto;
+  contain-intrinsic-height: auto 600px;
+}
+
+.link-button {
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.link-button:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.tabs {
+  margin: 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) 0 var(--space-4);
+}
+
+.tab:hover {
+  background: var(--surface-hover);
+}
+
+.tab-link {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 32px;
+  text-decoration: none;
+}
+
+.tab-link:hover .tab-title {
+  text-decoration: underline;
+}
+
+.tab .favicon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-host {
+  flex-shrink: 0;
+  max-width: 30%;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The other page's tabs matching a search. */
+.other-results:not([hidden]) + #lists,
+.cards:not(:empty) + .other-results {
+  margin-top: var(--space-6);
+}
+
+.other-results .list {
+  margin-bottom: var(--space-3);
+}
+
+#more-open {
+  margin-top: var(--space-3);
 }

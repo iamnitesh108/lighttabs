@@ -24,7 +24,7 @@ import { placeholderPath } from '../../core/placeholder.ts'
 import type { GroupInfo } from '../../core/sessions.ts'
 import type { TabInfo } from '../../core/tab.ts'
 import { isSuspended } from '../../core/tab.ts'
-import { searchScore, searchWords } from '../../core/tab-search.ts'
+import { bestMatches, searchWords } from '../../core/tab-search.ts'
 import { hostOf, isSuspendableUrl } from '../../core/urls.ts'
 import { isBrave } from '../../platform/brave.ts'
 import { ChromeBrowser } from '../../platform/browser.ts'
@@ -33,8 +33,10 @@ import { send } from '../../shared/messages.ts'
 import { byId, el } from '../shared/dom.ts'
 import { faviconUrl } from '../shared/favicon.ts'
 import { groupColorValues } from '../shared/group-color.ts'
+import { highlighted } from '../shared/highlighted.ts'
+import { searchFrom, searchParam } from '../shared/search-param.ts'
+import { opensElsewhere } from '../shared/tab-link.ts'
 import { setUpToggle } from '../shared/toggle.ts'
-import { highlighted } from './highlighted.ts'
 import { setUpMenu } from './menu.ts'
 import { SavedResults, savedKey } from './saved-results.ts'
 
@@ -214,9 +216,9 @@ function focusedSelectors(): string[] {
   const focused = document.activeElement
   if (!(focused instanceof HTMLElement)) return []
   // A tab can have a card in both places, one of them hidden.
-  const savedCard = focused.closest<HTMLElement>('[data-saved]')
-  if (savedCard)
-    return [`[data-saved="${CSS.escape(savedCard.dataset.saved!)}"] .card-open`]
+  const savedRow = focused.closest<HTMLElement>('[data-saved]')
+  if (savedRow)
+    return [`[data-saved="${CSS.escape(savedRow.dataset.saved!)}"] .tab-link`]
   const place = [windowsElement, resultsElement].find((p) =>
     p.contains(focused),
   )
@@ -248,13 +250,7 @@ function showSearch(isNew = false): void {
   const searching = words.length > 0
   const filtered = searching || only !== null
   const previous = isNew ? undefined : resultKeys()[selected]
-  results = searching
-    ? tabs
-        .map((tab) => ({ tab, score: searchScore(tab, words) }))
-        .filter((r): r is { tab: TabInfo; score: number } => r.score !== null)
-        .toSorted((a, b) => b.score - a.score) // stable: ties keep tab order
-        .map((r) => r.tab)
-    : copies.flat()
+  results = searching ? bestMatches(tabs, words) : copies.flat()
   keepingFocus(() => saved.search(words, new Set(results.map((t) => t.url))))
   selected =
     previous === undefined ? 0 : Math.max(0, resultKeys().indexOf(previous))
@@ -598,7 +594,7 @@ function select(index: number): void {
 
 /** Outlines the card Enter opens, and returns it. */
 function markSelected(): Element | undefined {
-  const cards = document.querySelectorAll('#results .card, #saved-cards .card')
+  const cards = document.querySelectorAll('#results .card, #saved-rows .tab')
   for (const [i, card] of cards.entries())
     card.classList.toggle('selected', i === selected)
   return cards[selected]
@@ -728,12 +724,14 @@ document.addEventListener('click', (event) => {
     void send('open-new-tab', { windowId: Number(newTab.dataset.window) })
     return
   }
-  const card = target.closest<HTMLElement>('.card')
-  if (!card) return
-  if (card.dataset.saved !== undefined) {
-    void openSaved(card.dataset.saved)
+  const savedRow = target.closest('.tab-link')?.closest<HTMLElement>('.tab')
+  if (savedRow && !opensElsewhere(event)) {
+    event.preventDefault()
+    void openSaved(savedRow.dataset.saved)
     return
   }
+  const card = target.closest<HTMLElement>('.card')
+  if (!card) return
   const toggle = target.closest('.suspend-toggle')
   const sound = target.closest('.sound')
   if (toggle) void toggleSuspended(card, toggle)
@@ -992,9 +990,11 @@ setUpMenu(say, () => ({
 
 // The saved page takes this page's place in the tab, and its button comes
 // back here. Replacing keeps the switches out of the tab's history.
-byId('show-saved').addEventListener('click', () =>
-  location.replace('../saved/saved.html'),
-)
+// A search goes on there.
+for (const id of ['show-saved', 'more-saved'])
+  byId(id).addEventListener('click', () =>
+    location.replace(`../saved/saved.html${searchParam(search.value)}`),
+  )
 
 resetOrder.addEventListener('click', async () => {
   await send('reset-arrangement', {})
@@ -1002,12 +1002,6 @@ resetOrder.addEventListener('click', async () => {
 })
 
 byId('show-all').addEventListener('click', showAll)
-
-byId('more-saved').addEventListener('click', () =>
-  location.replace(
-    `../saved/saved.html?search=${encodeURIComponent(search.value)}`,
-  ),
-)
 
 search.addEventListener('input', () => {
   only = null
@@ -1096,6 +1090,7 @@ chrome.tabs.onUpdated.addListener((_id, change) => {
     scheduleRefresh()
 })
 
+search.value = searchFrom(location)
 ownTabId = (await chrome.tabs.getCurrent())?.id
 await refresh()
 search.focus()

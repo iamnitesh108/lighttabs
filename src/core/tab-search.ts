@@ -34,6 +34,18 @@ export function searchScore(
   return score
 }
 
+/** The items matching a search, best first; equally good ones keep their order. */
+export function bestMatches<T extends Searchable>(
+  items: readonly T[],
+  words: readonly string[],
+): T[] {
+  return items
+    .map((item) => ({ item, score: searchScore(item, words) }))
+    .filter((r): r is { item: T; score: number } => r.score !== null)
+    .toSorted((a, b) => b.score - a.score)
+    .map((r) => r.item)
+}
+
 function titlePoints(title: string, word: string): number {
   const at = title.indexOf(word)
   if (at === 0) return 100

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  bestMatches,
   matchRanges,
-  searchScore,
   searchWords,
 } from '../../src/core/tab-search.ts'
 
@@ -14,12 +14,7 @@ const tabs = [
 ]
 
 function ranked(query: string): string[] {
-  const words = searchWords(query)
-  return tabs
-    .map((tab) => ({ tab, score: searchScore(tab, words) }))
-    .filter((r) => r.score !== null)
-    .toSorted((a, b) => b.score! - a.score!)
-    .map((r) => r.tab.title)
+  return bestMatches(tabs, searchWords(query)).map((t) => t.title)
 }
 
 describe('searchScore', () => {

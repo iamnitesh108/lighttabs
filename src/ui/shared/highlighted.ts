@@ -1,5 +1,5 @@
 import { matchRanges } from '../../core/tab-search.ts'
-import { el } from '../shared/dom.ts'
+import { el } from './dom.ts'
 
 /** The text with the searched words marked. */
 export function highlighted(text: string, words: readonly string[]): Node[] {

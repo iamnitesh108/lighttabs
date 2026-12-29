@@ -16,11 +16,13 @@ import { exportBackup, exportText } from '../../core/transfer.ts'
 import { SessionStore } from '../../platform/session-store.ts'
 import { send } from '../../shared/messages.ts'
 import { byId, el } from '../shared/dom.ts'
-import { faviconUrl } from '../shared/favicon.ts'
 import { groupColorValues } from '../shared/group-color.ts'
+import { searchFrom, searchParam } from '../shared/search-param.ts'
+import { opensElsewhere, tabLink } from '../shared/tab-link.ts'
 import { setUpToggle } from '../shared/toggle.ts'
 import { DuplicateFinder } from './duplicate-finder.ts'
 import { askMergeTarget, setUpTabDrag } from './move-tabs.ts'
+import { OpenResults } from './open-results.ts'
 import type { ListedTab, Section } from './site-sections.ts'
 import { SiteSections } from './site-sections.ts'
 
@@ -48,6 +50,8 @@ const siteSections = new SiteSections(({ list, tab }, details) => {
   row.dataset.session = list.id // its section isn't a list
   return row
 })
+
+const openResults = new OpenResults()
 
 const duplicates = new DuplicateFinder({
   redraw: render,
@@ -92,6 +96,7 @@ function render(): void {
     )
   }
   duplicates.update(sessions, sections)
+  void openResults.search(search.value)
 }
 
 function renderSessions(
@@ -203,24 +208,7 @@ function renderTab(
       'data-tab': tab.id,
       style: group && `--group-color: ${groupColorValues[group.color]}`,
     },
-    el(
-      'a',
-      {
-        class: 'tab-link',
-        href: tab.url,
-        'data-action': 'open',
-        title: tab.url,
-      },
-      el('img', {
-        class: 'favicon',
-        src: faviconUrl(tab.url),
-        alt: '',
-        loading: 'lazy',
-        width: 16,
-        height: 16,
-      }),
-      el('span', { class: 'tab-title' }, tab.title),
-    ),
+    tabLink(tab),
     el('span', { class: 'tab-host' }, details),
     list.locked
       ? null
@@ -252,14 +240,7 @@ listsElement.addEventListener('click', (event) => {
     case 'open': {
       // Ctrl/Cmd/Shift-click or a middle click open the link normally and
       // keep it in the list; a plain click restores it.
-      const mouse = event as MouseEvent
-      if (
-        mouse.ctrlKey ||
-        mouse.metaKey ||
-        mouse.shiftKey ||
-        mouse.button !== 0
-      )
-        return
+      if (opensElsewhere(event)) return
       event.preventDefault()
       void act(() =>
         send('restore-tab', { sessionId, tabId, windowId, active: false }),
@@ -413,9 +394,10 @@ search.addEventListener('input', () => {
 })
 
 // The other view of this tab; see the same button in the overview.
-byId('show-overview').addEventListener('click', () =>
-  location.replace('../overview/overview.html'),
-)
+for (const id of ['show-overview', 'more-open'])
+  byId(id).addEventListener('click', () =>
+    location.replace(`../overview/overview.html${searchParam(search.value)}`),
+  )
 
 const importFile = byId<HTMLInputElement>('import-file')
 byId('import').addEventListener('click', () => importFile.click())
@@ -468,7 +450,7 @@ function say(text: string, isError = false): void {
 
 async function main(): Promise<void> {
   // A search that began in the overview goes on here.
-  search.value = new URLSearchParams(location.search).get('search') ?? ''
+  search.value = searchFrom(location)
   windowId = (await chrome.windows.getCurrent()).id ?? windowId
   const shortcut = (await chrome.commands.getAll()).find(
     (c) => c.name === 'save-window',

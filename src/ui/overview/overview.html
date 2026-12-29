@@ -93,14 +93,27 @@
               />
             </svg>
           </button>
-          <label class="visually-hidden" for="search"
-            >Search open and saved tabs</label
+          <button
+            id="search-everywhere"
+            class="icon-button"
+            type="button"
+            aria-pressed="true"
+            aria-label="Search saved tabs too"
+            title="Search saved tabs too"
           >
+            <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M8 1.5 1 5.5l7 4 7-4zM2.6 8 1 8.9l7 4 7-4L13.4 8 8 11.1z"
+              />
+            </svg>
+          </button>
+          <label class="visually-hidden" for="search">Search tabs</label>
           <input
             id="search"
             class="search"
             type="search"
-            placeholder="Search open and saved tabs"
+            placeholder="Search open tabs"
             autocomplete="off"
             autofocus
           />
@@ -194,9 +207,9 @@
         </button>
       </div>
       <div id="results" class="cards" hidden></div>
-      <section id="saved-results" class="saved-results" hidden>
+      <section id="other-results" class="other-results" hidden>
         <h2 class="window-title">Saved tabs</h2>
-        <div id="saved-cards" class="cards"></div>
+        <div class="list"><ul id="saved-rows" class="tabs"></ul></div>
         <button id="more-saved" class="button" type="button">
           See all in Saved tabs
         </button>
